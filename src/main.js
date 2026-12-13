@@ -46,7 +46,7 @@ class App {
     // native services
     onPurchase(p => this.onPurchase(p));
     if (isNative) {
-      try { adsInit(); } catch (e) {} try { iapInit().catch(() => {}); } catch (e) {} if (S.settings.notif) notifInit().then(() => this.scheduleNotifs());
+      try { adsInit(); } catch (e) {} try { iapInit().catch(() => {}); } catch (e) {} if (S.settings.notif && S.seen.notifAsked) notifInit().then(() => this.scheduleNotifs());
       try {
       const { App: CapApp } = await import('@capacitor/app');
       CapApp.addListener('backButton', () => this.back());
@@ -241,6 +241,7 @@ class App {
     });
   }
   afterWin(next) {
+    if (isNative && S.best >= 3 && !S.seen.notifAsked && S.settings.notif) { S.seen.notifAsked = 1; save(); notifInit().then(() => this.scheduleNotifs()); }
     // world finished -> move map view
     this.viewWorld = Math.min(5, Math.floor((next - 1) / 50));
     if (next <= 300 && canPlay()) this.startLevel(next); else this.showHome();
