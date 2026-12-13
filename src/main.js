@@ -252,7 +252,7 @@ class App {
     const price = PRICES.continue[Math.min(this.contUsed, PRICES.continue.length - 1)];
     modal(close => {
       const p = panel('panel_lose', 44, 52);
-      p.appendChild(h('div', 'mtitle ot', r.kind === 'crash' ? t('crash') : (getLang() === 'tr' ? 'OLMADI!' : 'OOPS!'), `top:-${p._top - 1.4}rem;font-size:3.2rem;-webkit-text-stroke-color:#3b3b3b`));
+      p.appendChild(h('div', 'mtitle ot', r.kind === 'crash' ? t('crash') : (getLang() === 'tr' ? 'OLMADI!' : 'OOPS!'), `top:-${p._top - 1.4}rem;font-size:3.2rem;--oc:#3b3b3b`));
       p.appendChild(h('div', '', icon(r.kind === 'crash' ? 'boom' : 'warn', r.kind === 'crash' ? 13 : 8), 'text-align:center;margin-top:-1rem'));
       p.appendChild(h('div', 'ot thin cream', reason, 'text-align:center;font-size:1.8rem;margin:.4rem 0 1.2rem'));
       const b = h('div', '', '', 'display:flex;flex-direction:column;align-items:center;gap:1rem');
@@ -286,7 +286,7 @@ class App {
     modal(close => {
       const p = panel('panel_lose', 44, 40);
       const full = S.hearts >= HEART_MAX || infinite();
-      p.appendChild(h('div', 'mtitle ot', full ? t('hearts_full') : t('no_hearts'), `top:-${p._top - 1.6}rem;font-size:2.6rem;-webkit-text-stroke-color:#3b3b3b`));
+      p.appendChild(h('div', 'mtitle ot', full ? t('hearts_full') : t('no_hearts'), `top:-${p._top - 1.6}rem;font-size:2.6rem;--oc:#3b3b3b`));
       p.appendChild(closeBtn(close, `right:-.6rem;top:-${p._top - 1}rem`));
       const row = h('div', 'row', '', 'justify-content:center;gap:.4rem;margin:.6rem 0');
       for (let i = 0; i < HEART_MAX; i++) row.innerHTML += icon(i < S.hearts || infinite() ? 'heart' : 'heart_off', 5);
