@@ -34,7 +34,8 @@ class App {
     const keys = ['logo', 'mapbg', W.ground, W.lm, 'lvl_open', 'lvl_lock', 'lvl_cur', 'star', 'star_off', 'coin', 'heart', 'btn_green', 'btn_red', 'btn_yellow', 'btn_gear', 'face5', 'panel_win', 'panel_lose',
       'passport', 'ps_pticket', 't_gold_l', 't_tr_l', 'lg_bronze', 'lg_silver', 'lg_gold', 'lg_diamond', ...W.decor.trees.concat(W.decor.houses).map(i => `d_${W.id}_${i}`)];
     const t0 = Date.now();
-    await Promise.all([document.fonts && document.fonts.load('900 20px "Fira Sans"'), document.fonts && document.fonts.load('800 20px "Fira Sans"'), preload(keys, ld._set)]);
+    const fontP = document.fonts ? Promise.all([document.fonts.load('900 20px "Fira Sans"'), document.fonts.load('800 20px "Fira Sans"')]).catch(() => {}) : null;
+    await Promise.race([Promise.all([fontP, preload(keys, ld._set)]), new Promise(r => setTimeout(r, 9000))]);
     await new Promise(r => setTimeout(r, Math.max(0, 1600 - (Date.now() - t0))));
     ld.remove();
     const res = leagueSync();
@@ -45,12 +46,13 @@ class App {
     // native services
     onPurchase(p => this.onPurchase(p));
     if (isNative) {
-      adsInit(); iapInit(); if (S.settings.notif) notifInit().then(() => this.scheduleNotifs());
+      try { adsInit(); } catch (e) {} try { iapInit().catch(() => {}); } catch (e) {} if (S.settings.notif) notifInit().then(() => this.scheduleNotifs());
+      try {
       const { App: CapApp } = await import('@capacitor/app');
       CapApp.addListener('backButton', () => this.back());
       CapApp.addListener('appStateChange', st => { if (!st.isActive) { saveNow(); audioPause(true); if (this.game && !this.game.paused && !this.game.endSent) this.pause(); this.scheduleNotifs(); } else { audioPause(false); tickHearts(); this.refreshTop(); } });
+      } catch (e) { console.warn(e); }
       try { const { StatusBar } = await import('@capacitor/status-bar'); await StatusBar.hide(); } catch (e) {}
-      try { const { SplashScreen } = await import('@capacitor/splash-screen'); await SplashScreen.hide(); } catch (e) {}
     }
   }
   haptic(k) { if (S.settings.vib) rawHaptic(k); }
@@ -411,4 +413,10 @@ class App {
 
 const app = new App();
 window.__app = app;
-app.boot();
+function showFatal(e) {
+  try { console.error('BOOT', e); const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#2a1a0c;color:#ffe9a8;font:14px sans-serif;padding:24px;white-space:pre-wrap;overflow:auto';
+    d.textContent = 'Railbo açılırken hata oluştu:\n\n' + (e && (e.stack || e.message) || e); document.body.appendChild(d); } catch (x) {}
+}
+window.addEventListener('error', ev => { if (!app.home && !app.game) showFatal(ev.error || ev.message); });
+window.addEventListener('unhandledrejection', ev => { if (!app.home && !app.game) showFatal(ev.reason); });
+app.boot().catch(showFatal);

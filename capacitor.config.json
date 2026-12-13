@@ -3,10 +3,25 @@
   "appName": "Railbo",
   "webDir": "dist",
   "backgroundColor": "#2a1a0c",
-  "android": { "allowMixedContent": false, "backgroundColor": "#2a1a0c" },
-  "ios": { "contentInset": "never", "backgroundColor": "#2a1a0c", "scrollEnabled": false },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#2a1a0c"
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#2a1a0c",
+    "scrollEnabled": false
+  },
   "plugins": {
-    "SplashScreen": { "launchAutoHide": false, "backgroundColor": "#2a1a0c", "showSpinner": false },
-    "LocalNotifications": { "smallIcon": "ic_stat_railbo", "iconColor": "#c0392b" }
+    "SplashScreen": {
+      "launchAutoHide": true,
+      "launchShowDuration": 1200,
+      "backgroundColor": "#2a1a0c",
+      "showSpinner": false
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_railbo",
+      "iconColor": "#c0392b"
+    }
   }
 }

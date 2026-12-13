@@ -36,7 +36,7 @@ android {
         release {
             signingConfig System.getenv("KEYSTORE_PATH") ? signingConfigs.release : signingConfigs.debug
             ndk { debugSymbolLevel 'SYMBOL_TABLE' }
-            minifyEnabled true
+            minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
