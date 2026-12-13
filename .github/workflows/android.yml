@@ -8,6 +8,8 @@ on:
   push:
     branches: [main]
     paths-ignore: ['**.md']
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -35,12 +37,17 @@ jobs:
         run: |
           chmod +x gradlew
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
-          ./gradlew --no-daemon assembleDebug assembleRelease bundleRelease
+          ./gradlew --no-daemon assembleRelease bundleRelease
       - uses: actions/upload-artifact@v5
         with:
           name: railbo-android-${{ github.run_number }}
           path: |
-            android/app/build/outputs/apk/debug/*.apk
             android/app/build/outputs/apk/release/*.apk
             android/app/build/outputs/bundle/release/*.aab
             android/app/build/outputs/mapping/release/mapping.txt
+      - name: Publish test APK (GitHub release "test")
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk Railbo-test.apk
+          gh release delete test -y --cleanup-tag || true
+          gh release create test Railbo-test.apk --prerelease --title "Railbo test APK #${{ github.run_number }}" --notes "Telefona kurulabilen test sürümü (deneme reklamları)."
