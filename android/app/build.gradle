@@ -23,6 +23,13 @@ android {
         }
     }
     signingConfigs {
+        // fixed key for test APKs (public, NOT the store key) so new test builds install over old ones
+        test {
+            storeFile file('test-signing.jks')
+            storePassword 'android'
+            keyAlias 'test'
+            keyPassword 'android'
+        }
         release {
             if (System.getenv("KEYSTORE_PATH")) {
                 storeFile file(System.getenv("KEYSTORE_PATH"))
@@ -34,7 +41,7 @@ android {
     }
     buildTypes {
         release {
-            signingConfig System.getenv("KEYSTORE_PATH") ? signingConfigs.release : signingConfigs.debug
+            signingConfig System.getenv("KEYSTORE_PATH") ? signingConfigs.release : signingConfigs.test
             ndk { debugSymbolLevel 'SYMBOL_TABLE' }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
