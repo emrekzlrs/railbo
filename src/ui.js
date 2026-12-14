@@ -1,8 +1,9 @@
 // DOM UI: helpers, home map, menus, modals
 import { url, meta, sfx, musicUpdate, img } from './assets.js';
 import { t, placeName, getLang, setLang } from './i18n.js';
-import { S, save, HEART_MAX, heartMsLeft, infinite, goldActive, PRICES, spend, addCoins, dailyAvailable, dailyIndex, claimDaily, DAILY,
-  passSync, passTier, PASS_TIERS, PASS_PTS, PASS_REWARDS, season, seasonDaysLeft, refillHearts, addGold, ownSkin, weekMsLeft } from './state.js';
+import { S, save, heartMsLeft, infinite, goldActive, PRICES, spend, addCoins, dailyAvailable, dailyIndex, claimDaily, DAILY,
+  passSync, passTier, PASS_TIERS, PASS_PTS, PASS_REWARDS, season, seasonDaysLeft, refillHearts, addGold, ownSkin, weekMsLeft,
+  heartMax, UPGRADES, upgradePrice, buyUpgrade, farLevel, BOOSTS, BINOC_LEVELS, questsSync, questsReady, passAdd, today, expressOpen, expressMsLeft, expressLevels, EXPRESS_FROM, EXPRESS_N } from './state.js';
 import { WORLDS, SKINS, FACTS } from './worlds.js';
 import { ACH, achPending, claimAch, standings, TIERS, openChest } from './meta.js';
 import { PRODUCTS, VERSION, PRIVACY_URL } from './config.js';
@@ -67,7 +68,7 @@ export function topBar(app) {
   const upd = () => {
     const ht = bar.querySelector('.ht'); if (!ht) return;
     const ms = heartMsLeft();
-    ht.textContent = infinite() ? fmtTime(S.infUntil - Date.now()) : (S.hearts >= HEART_MAX ? t('hearts_full') : fmtTime(ms));
+    ht.textContent = infinite() ? fmtTime(S.infUntil - Date.now()) : (S.hearts >= heartMax() ? t('hearts_full') : fmtTime(ms));
     bar.querySelector('.cv').textContent = fmt(S.coins);
     bar.querySelector('[data-k=hearts] b').textContent = infinite() ? '∞' : S.hearts;
   };
@@ -151,15 +152,18 @@ export function buildHome(app) {
   side('daily', `<i style="background-image:${bg('coin')}"></i>`, t('daily'), `left:1rem;top:${T0}`, () => app.dailyModal(), dailyAvailable() ? '!' : '');
   side('pass', `<i style="background-image:${bg('ps_pticket')};width:4.8rem"></i>`, getLang() === 'tr' ? 'BİLET' : 'PASS', `left:1rem;top:calc(${T0} + 9rem)`, () => app.openPass(), passClaimable() ? '!' : '');
   side('passport', `<i style="background-image:${bg('passport')}"></i>`, t('passport'), `left:1rem;top:calc(${T0} + 18rem)`, () => app.openPassport());
+  side('quests', `<i style="background-image:${bg('check')}"></i>`, t('quests'), `left:1rem;top:calc(${T0} + 27rem)`, () => app.questsModal(), questsReady() || '');
   const gs = side('gold', `<i style="background-image:${bg('t_gold_l')};width:5rem;height:2rem"></i>`, goldActive() ? `<span class="timer gt">${fmtTime(S.goldUntil - Date.now())}</span>` : (getLang() === 'tr' ? 'ALTIN TREN' : 'GOLD TRAIN'), `right:1rem;top:${T0}`, () => app.goldModal());
   if (goldActive()) { const iv = setInterval(() => { const e = gs.querySelector('.gt'); if (!e || !goldActive()) return clearInterval(iv); e.textContent = fmtTime(S.goldUntil - Date.now()); }, 1000); }
   if (!S.starterBought) side('starter', `<i style="background-image:${bg('t_tr_l')};width:5rem;height:2rem"></i>`, getLang() === 'tr' ? 'PAKET' : 'OFFER', `right:1rem;top:calc(${T0} + 9rem)`, () => app.openShop(), '%');
   side('league', `<i style="background-image:${bg('lg_' + TIERS[S.league.tier])}"></i>`, t('league'), `right:1rem;top:calc(${T0} + ${S.starterBought ? 9 : 18}rem)`, () => app.openLeague());
+  if (S.best >= EXPRESS_FROM) side('express', `<i style="background-image:${bg('t_bullet_red_l')};width:5rem;height:2rem"></i>`, expressOpen() ? t('express') : `<span style="opacity:.75">${t('express')}</span>`, `right:1rem;top:calc(${T0} + ${S.starterBought ? 18 : 27}rem)`, () => app.expressModal(), expressOpen() && (S.express.done || []).length < EXPRESS_N ? '!' : '');
   // nav
   const nav = h('div', 'nav');
   const item = (lbl, inner, onClick, badge) => { const it = h('div', 'it', `<div class="ic" style="background-image:${bg('lvl_open')}">${inner}${badge ? `<span class="badge">${badge}</span>` : ''}</div><span class="ot thin">${lbl}</span>`); it.onclick = () => { sfx('button'); onClick(); }; return it; };
   nav.appendChild(item(t('shop'), `<i style="background-image:${bg('coin')}"></i>`, () => app.openShop()));
-  nav.appendChild(item(t('trains'), `<i style="background-image:${bg('t_tr_l')};width:4.6rem;height:2rem"></i>`, () => app.openCollection()));
+  const canUp = UPGRADES.some(u => { const pr = upgradePrice(u.id); return pr && S.coins >= pr; });
+  nav.appendChild(item(t('workshop'), `<i style="background-image:${bg('lever')}"></i>`, () => app.openWorkshop(), canUp ? '!' : ''));
   const nextN = Math.min(300, S.best + 1);
   const play = button('green', t('play'), () => app.startLevel(nextN), { w: 17, h: 7, size: 3, sub: t('levelN', nextN) });
   play.classList.add('pulse'); nav.appendChild(play);
@@ -408,4 +412,147 @@ export function loadingScreen(world, withLogo = true) {
     <div style="position:absolute;left:6rem;right:6rem;bottom:calc(env(safe-area-inset-bottom) + 7rem)"><div class="bar"><b></b></div><div style="text-align:center;margin-top:.8rem;font-size:1.5rem">${t('loading')}</div></div>`;
   sc._set = v => { const b = sc.querySelector('.bar b'); if (b) b.style.width = Math.round(v * 100) + '%'; };
   return sc;
+}
+
+// ---------------- shared list row ----------------
+function listRow(ic, title, desc, right, extra = '') {
+  const c = h('div', 'card', `<i class="icon" style="width:5.6rem;height:5.6rem;flex:none;background-image:${bg(ic)}"></i>
+    <div style="flex:1;margin-left:1.2rem;min-width:0"><div style="font-size:1.75rem">${title}</div><div style="font-size:1.2rem;color:#7a5530;margin-top:.3rem;line-height:1.25">${desc}</div>${extra}</div>`,
+    'display:flex;align-items:center;padding:1rem 1.2rem;margin-bottom:1rem;min-height:8rem');
+  if (right) { right.style.marginLeft = '1rem'; right.style.flex = 'none'; c.appendChild(right); }
+  return c;
+}
+const dots = (l, n) => `<div style="display:flex;gap:.4rem;margin-top:.5rem">${[...Array(n)].map((_, i) => `<i style="display:block;width:1.8rem;height:.9rem;border-radius:.45rem;background:${i < l ? '#2ea14a' : '#c8a878'}"></i>`).join('')}</div>`;
+
+// ---------------- BOOSTERS (before a level) ----------------
+export function boostModal(app, lv, go) {
+  const sel = {};
+  const adToday = () => S.ads.binocDay === today();
+  modal(close => {
+    const p = panel('panel_win', 48, 50);
+    p.appendChild(h('div', 'mtitle ot red', t('levelN', lv.n).toUpperCase(), `top:-${p._top - 1.4}rem;font-size:3rem`));
+    p.appendChild(closeBtn(close, `right:-.6rem;top:-${p._top - 1}rem`));
+    p.appendChild(h('div', 'ot thin cream', t('boosts'), 'text-align:center;font-size:1.9rem;margin:-.6rem 0 1rem'));
+    const list = h('div', '', '', 'padding:0 2.2rem'); p.appendChild(list);
+    const tot = h('div', 'ot thin cream', '', 'text-align:center;font-size:1.5rem;margin:.4rem 0 .8rem');
+    const updTot = () => { const sum = BOOSTS.filter(b => sel[b.id]).reduce((a, b) => a + b.price, 0); tot.innerHTML = sum ? `${t('total')}: ${icon('coin', 2)} ${fmt(sum)}` : t('boost_none'); return sum; };
+    for (const bo of BOOSTS) {
+      if (bo.only && !bo.only(lv)) continue;
+      let right;
+      if (bo.id === 'binoc' && S.binoc > 0) right = h('div', '', `<b style="color:#2e9e45;font-size:1.4rem">✓ ${t('binoc_left', S.binoc)}</b>`, 'width:12rem;text-align:center');
+      else {
+        right = h('div', '', '', 'display:flex;flex-direction:column;gap:.5rem;align-items:center');
+        const pb = button('yellow', fmt(bo.price), () => { sel[bo.id] = !sel[bo.id]; row.classList.toggle('hi', !!sel[bo.id]); updTot(); }, { w: 11, h: 4, size: 1.6, icon: 'coin' });
+        right.appendChild(pb);
+        if (bo.id === 'binoc' && !adToday()) right.appendChild(button('green', t('binoc_ad'), async () => {
+          const ok = await showRewarded(); if (!ok) { toast(t('ad_fail')); return; }
+          S.ads.binocDay = today(); S.binoc += BINOC_LEVELS; save(); close(); boostModal(app, lv, go);
+        }, { w: 11, h: 3.6, size: 1.05, play: true }));
+      }
+      const row = listRow(bo.icon, t('b_' + bo.id), t('b_' + bo.id + '_d'), right);
+      list.appendChild(row);
+    }
+    p.appendChild(tot); updTot();
+    const w = h('div', '', '', 'text-align:center');
+    w.appendChild(button('green', t('play'), () => {
+      const sum = updTot();
+      if (sum && !spend(sum)) { toast(t('not_enough')); return; }
+      if (sum) sfx('coin');
+      if (sel.binoc) { S.binoc += BINOC_LEVELS; save(); }
+      close(); go({ slow: !!sel.slow, taps: !!sel.taps, shield: !!sel.shield, deice: !!sel.deice, binoc: !!sel.binoc });
+    }, { w: 22, h: 6, size: 2.6 }));
+    p.appendChild(w);
+    return p;
+  }, { dismiss: true });
+}
+
+// ---------------- BINOCULARS (tap on a hidden departure) ----------------
+export function peekModal(app, done) {
+  modal(close => {
+    const fin = ok => { close(); done(ok); };
+    const p = panel('panel_win', 44, 34);
+    p.appendChild(h('div', 'mtitle ot red', t('b_binoc'), `top:-${p._top - 1.4}rem`));
+    p.appendChild(h('div', '', icon('tunnel_ico', 8), 'text-align:center'));
+    p.appendChild(h('div', 'ot thin cream', `${t('hidden_trains')}<br><small style="font-size:1.4rem">${t('hidden_sub')}</small>`, 'text-align:center;font-size:1.8rem;margin:.6rem 2rem 1.2rem'));
+    const b = h('div', '', '', 'display:flex;flex-direction:column;align-items:center;gap:1rem');
+    if (S.ads.binocDay !== today()) b.appendChild(button('green', t('binoc_ad'), async () => { const ok = await showRewarded(); if (!ok) { toast(t('ad_fail')); return; } S.ads.binocDay = today(); S.binoc += BINOC_LEVELS; save(); fin(true); }, { w: 28, sub: t('binoc_ad_sub'), play: true }));
+    const pr = BOOSTS.find(x => x.id === 'binoc').price;
+    b.appendChild(button('yellow', t('b_binoc'), () => { if (spend(pr)) { sfx('coin'); S.binoc += BINOC_LEVELS; save(); app.refreshTop(); fin(true); } else toast(t('not_enough')); }, { w: 28, sub: t('coins_n', pr), icon: 'coin' }));
+    b.appendChild(button('red', t('resume'), () => fin(false), { w: 20, h: 4.6, size: 1.7 }));
+    p.appendChild(b); return p;
+  });
+}
+
+// ---------------- WORKSHOP (permanent upgrades) ----------------
+export function workshopScreen(app) {
+  const sc = screenShell(app, t('workshop_title')); const b = sc._body;
+  b.appendChild(h('div', 'ot thin cream', t('workshop_sub'), 'text-align:center;font-size:1.5rem;margin-bottom:1.4rem'));
+  for (const u of UPGRADES) {
+    const l = S.up[u.id] || 0, max = u.prices.length, pr = upgradePrice(u.id);
+    const val = { magnet: l * 10, heartCap: heartMax(), refill: [15, 12, 10][l], far: Math.max(1, farLevel()) }[u.id];
+    let desc = t('up_' + u.id + '_d', val);
+    if (u.id === 'far' && !farLevel()) desc = t('up_far_d', 1);
+    const right = pr ? button('yellow', fmt(pr), () => { if (buyUpgrade(u.id)) { sfx('coin'); app.haptic('light'); app.refreshTop(); app.refreshScreen(sc, workshopScreen); } else toast(t('not_enough')); }, { w: 13, h: 4.4, size: 1.6, icon: 'coin' })
+      : h('div', '', `<b style="color:#2e9e45;font-size:1.6rem">✓ ${t('maxed')}</b>`, 'width:13rem;text-align:center');
+    b.appendChild(listRow(u.icon, t('up_' + u.id), desc, right, dots(l, max)));
+  }
+  b.appendChild(listRow('star', t('paint'), t('paint_d'), button('green', t('open'), () => app.openCollection(), { w: 13, h: 4.4, size: 1.7 })));
+  return sc;
+}
+
+// ---------------- DAILY QUESTS ----------------
+export function questsModal(app) {
+  modal(close => {
+    const list = questsSync();
+    const p = panel('panel_win', 48, 46);
+    p.appendChild(h('div', 'mtitle ot red', t('quests_title'), `top:-${p._top - 1.4}rem;font-size:2.6rem`));
+    p.appendChild(closeBtn(close, `right:-.6rem;top:-${p._top - 1}rem`));
+    p.appendChild(h('div', 'ot thin cream', t('quests_sub'), 'text-align:center;font-size:1.5rem;margin:-.4rem 0 1rem'));
+    const box = h('div', '', '', 'padding:0 2.2rem'); p.appendChild(box);
+    list.forEach(q => {
+      const done = q.p >= q.goal;
+      const bar = `<div class="progress" style="margin-top:.6rem;height:1.2rem"><b style="width:${q.p / q.goal * 100}%"></b></div><div style="font-size:1.1rem;color:#7a5530;margin-top:.2rem">${q.p}/${q.goal} · ${icon('coin', 1.4)} ${q.c}</div>`;
+      let right;
+      if (q.claimed) right = h('div', '', '<b style="color:#2e9e45;font-size:2.4rem">✓</b>', 'width:10rem;text-align:center');
+      else right = button(done ? 'green' : 'yellow', t('claim'), () => {
+        if (!done) return; q.claimed = true; addCoins(q.c); passAdd(60); save(); sfx('coin'); app.refreshTop(); close(); questsModal(app); if (app.home) app.showHome();
+      }, { w: 10, h: 4.2, size: 1.6, cls: done ? '' : 'disabled' });
+      box.appendChild(listRow(['check', 'star', 'coin'][list.indexOf(q)], t('q_' + q.id, q.goal), '', right, bar));
+    });
+    return p;
+  }, { dismiss: true });
+}
+
+// ---------------- WEEKEND EXPRESS ----------------
+export function expressModal(app) {
+  modal(close => {
+    const p = panel('panel_win', 48, 50);
+    p.appendChild(h('div', 'mtitle ot red', t('express_title'), `top:-${p._top - 1.4}rem;font-size:2.4rem`));
+    p.appendChild(closeBtn(close, `right:-.6rem;top:-${p._top - 1}rem`));
+    p.appendChild(h('div', '', icon('t_bullet_red_l', 22, 'height:5rem'), 'text-align:center'));
+    p.appendChild(h('div', 'ot thin cream', t('express_sub'), 'text-align:center;font-size:1.5rem;margin:.4rem 2rem .8rem'));
+    const open = expressOpen();
+    const tm = h('div', 'ot thin gold', '', 'text-align:center;font-size:1.5rem;margin-bottom:1rem'); p.appendChild(tm);
+    const upd = () => { tm.textContent = t(open ? 'express_left' : 'express_opens', fmtDur(expressMsLeft())); };
+    upd(); const iv = setInterval(() => { if (!document.body.contains(tm)) return clearInterval(iv); upd(); }, 30000);
+    if (S.best < EXPRESS_FROM) { p.appendChild(h('div', 'ot thin cream', t('express_lock', EXPRESS_FROM), 'text-align:center;font-size:1.7rem')); return p; }
+    const lv = expressLevels(), done = S.express.done || [];
+    const row = h('div', 'row', '', 'justify-content:center;gap:1rem;margin:.4rem 0 1rem');
+    lv.forEach((n, i) => {
+      const d = done.includes(n), nxt = open && !d && lv.findIndex(x => !done.includes(x)) === i;
+      const nd = h('div', 'node' + (nxt ? ' pulse' : ''), `<div class="bg" style="background-image:${bg(d ? 'lvl_done' : nxt ? 'lvl_cur' : open ? 'lvl_open' : 'lvl_lock')}"></div>${open || d ? `<span class="num" style="font-size:2rem">${d ? '✓' : i + 1}</span>` : ''}`,
+        'position:relative;left:auto;top:auto;transform:none;width:7rem;height:7rem');
+      if (nxt) nd.onclick = () => { sfx('button'); close(); app.startLevel(n, { express: true }); };
+      row.appendChild(nd);
+    });
+    p.appendChild(row);
+    p.appendChild(h('div', 'ot thin cream', done.length >= EXPRESS_N ? '✓ ' + t('express_done') : `${icon('ps_chest', 3)} ${t('express_chest')}`, 'text-align:center;font-size:1.5rem;margin-bottom:1rem'));
+    if (open && done.length < EXPRESS_N) {
+      const nx = lv.find(x => !done.includes(x));
+      const w = h('div', '', '', 'text-align:center');
+      w.appendChild(button('green', t('play'), () => { close(); app.startLevel(nx, { express: true }); }, { w: 20, h: 5.6, size: 2.4 }));
+      p.appendChild(w);
+    } else if (!open) p.appendChild(h('div', 'ot thin cream', t('express_closed'), 'text-align:center;font-size:1.7rem'));
+    return p;
+  }, { dismiss: true });
 }

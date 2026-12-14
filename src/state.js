@@ -1,13 +1,15 @@
 // Persistent player state + economy rules
 const KEY = 'railbo_save_v1';
-export const HEART_MAX = 5, HEART_MS = 15 * 60 * 1000;
+export const HEART_BASE = 5;
+export const heartMax = () => HEART_BASE + ((S && S.up && S.up.heartCap) || 0);
+export const heartMs = () => [15, 12, 10][(S && S.up && S.up.refill) || 0] * 60 * 1000;
 export const PRICES = { continue: [250, 500, 900], hearts: 400, taps3: 150, shield: 300, gold24: 2500 };
 export const DAILY = [
   { c: 50 }, { c: 75 }, { c: 100 }, { c: 150 }, { c: 200 }, { c: 250 }, { c: 300, gold12: true },
 ];
 
 const def = () => ({
-  v: 1, coins: 300, hearts: HEART_MAX, heartAt: 0, infUntil: 0,
+  v: 1, coins: 300, hearts: HEART_BASE, heartAt: 0, infUntil: 0,
   stars: {}, best: 0, // best = highest completed level number
   skin: 'theme', skins: ['theme'], goldUntil: 0,
   noAds: false, starterBought: false, purchases: [],
@@ -21,11 +23,16 @@ const def = () => ({
   stamps: [], passportClaimed: false,
   seen: {}, // tutorial flags
   contUsed: {}, // level -> continues used
+  up: { magnet: 0, heartCap: 0, refill: 0, far: 0 }, // workshop upgrades (permanent)
+  binoc: 0, // levels left with binoculars (3 upcoming trains visible)
+  quests: { day: '', list: [] },
+  express: { week: '', done: [] },
 });
 export let S = def();
 export function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(def(), JSON.parse(raw)); } catch (e) { S = def(); }
   for (const k of Object.keys(def())) if (S[k] === undefined) S[k] = def()[k];
+  S.up = Object.assign(def().up, S.up);
   tickHearts();
   return S;
 }
@@ -36,16 +43,17 @@ export function saveNow() { try { localStorage.setItem(KEY, JSON.stringify(S)); 
 // ---------- hearts ----------
 export function infinite() { return Date.now() < S.infUntil; }
 export function tickHearts() {
-  if (S.hearts >= HEART_MAX) { S.heartAt = 0; return; }
+  const HM = heartMax(), HMS = heartMs();
+  if (S.hearts >= HM) { S.heartAt = 0; return; }
   const now = Date.now();
   if (!S.heartAt) S.heartAt = now;
-  while (S.hearts < HEART_MAX && now - S.heartAt >= HEART_MS) { S.hearts++; S.heartAt += HEART_MS; }
-  if (S.hearts >= HEART_MAX) S.heartAt = 0;
+  while (S.hearts < HM && now - S.heartAt >= HMS) { S.hearts++; S.heartAt += HMS; }
+  if (S.hearts >= HM) S.heartAt = 0;
 }
-export function heartMsLeft() { tickHearts(); return S.hearts >= HEART_MAX ? 0 : HEART_MS - (Date.now() - S.heartAt); }
-export function loseHeart() { if (infinite()) return; tickHearts(); if (S.hearts >= HEART_MAX) S.heartAt = Date.now(); S.hearts = Math.max(0, S.hearts - 1); save(); }
+export function heartMsLeft() { tickHearts(); return S.hearts >= heartMax() ? 0 : heartMs() - (Date.now() - S.heartAt); }
+export function loseHeart() { if (infinite()) return; tickHearts(); if (S.hearts >= heartMax()) S.heartAt = Date.now(); S.hearts = Math.max(0, S.hearts - 1); save(); }
 export function canPlay() { tickHearts(); return infinite() || S.hearts > 0; }
-export function refillHearts() { S.hearts = HEART_MAX; S.heartAt = 0; save(); }
+export function refillHearts() { S.hearts = heartMax(); S.heartAt = 0; save(); }
 
 // ---------- coins ----------
 export function addCoins(n) { S.coins += Math.round(n); save(); }
@@ -104,3 +112,71 @@ export function weekMsLeft() { const t = new Date(weekId() + 'T00:00:00Z'); retu
 export function stamp(world) { if (!S.stamps.includes(world)) { S.stamps.push(world); save(); return true; } return false; }
 
 export function ownSkin(id) { if (!S.skins.includes(id)) { S.skins.push(id); save(); } }
+
+// ---------- workshop (permanent upgrades) ----------
+export const UPGRADES = [
+  { id: 'magnet', icon: 'coin', prices: [2000, 5000, 10000, 20000, 40000] }, // +10% coins per level
+  { id: 'heartCap', icon: 'heart', prices: [4000, 12000] },                  // max hearts 5 -> 6 -> 7
+  { id: 'refill', icon: 'clock', prices: [3000, 9000] },                     // heart refill 15 -> 12 -> 10 min
+  { id: 'far', icon: 'mascot1', prices: [6000, 15000, 35000] },               // upcoming trains visible 1/2/3
+];
+export function upgradePrice(id) { const u = UPGRADES.find(x => x.id === id), l = S.up[id] || 0; return l < u.prices.length ? u.prices[l] : 0; }
+export function buyUpgrade(id) {
+  const pr = upgradePrice(id); if (!pr || !spend(pr)) return false;
+  S.up[id] = (S.up[id] || 0) + 1; if (id === 'heartCap') S.hearts++; save(); return true;
+}
+export const farLevel = () => Math.max(S.up.far || 0, S.pass && S.pass.premium ? 1 : 0);
+// how many upcoming trains the departures board shows
+export function previewCount(lv) {
+  const base = lv.n <= 15 ? 3 : lv.n <= 24 ? 1 : (lv.peek ? 1 : 0);
+  return S.binoc > 0 ? 3 : Math.max(base, farLevel());
+}
+export const comboMult = streak => streak >= 10 ? 2 : streak >= 7 ? 1.5 : streak >= 4 ? 1.2 : 1;
+export const magnetMult = () => 1 + 0.1 * (S.up.magnet || 0);
+
+// ---------- pre-level boosters ----------
+export const BOOSTS = [
+  { id: 'slow', icon: 'clock', price: 200 },
+  { id: 'taps', icon: 'lever', price: 150 },
+  { id: 'shield', icon: 'sparkle', price: 300 },
+  { id: 'deice', icon: 'w_ice', price: 250, only: lv => !!(lv.frozen && lv.frozen.length) },
+  { id: 'binoc', icon: 'tunnel_ico', price: 300 },
+];
+export const BINOC_LEVELS = 5;
+
+// ---------- daily quests ----------
+const QPOOL = [
+  { id: 'win', goal: [3, 5], c: [80, 130] },
+  { id: 'deliver', goal: [25, 45], c: [80, 130] },
+  { id: 'three', goal: [2, 3], c: [100, 150] },
+  { id: 'combo', goal: [1, 2], c: [100, 150] },
+  { id: 'clean', goal: [2, 3], c: [90, 140] }, // win without any crash
+  { id: 'boost', goal: [1, 1], c: [60, 60] },  // use a booster
+];
+function dayRng(str) { let x = 0; for (const ch of str) x = (x * 31 + ch.charCodeAt(0)) % 2147483647; x = x || 7; return () => (x = (x * 16807) % 2147483647) / 2147483647; }
+export function questsSync() {
+  const d = today(); if (S.quests.day === d && S.quests.list.length) return S.quests.list;
+  const r = dayRng(d + ':q'), pool = QPOOL.slice(), list = [];
+  while (list.length < 3) { const q = pool.splice(Math.floor(r() * pool.length), 1)[0]; const k = r() < 0.5 ? 0 : 1; list.push({ id: q.id, goal: q.goal[k], c: q.c[k], p: 0, claimed: false }); }
+  S.quests = { day: d, list }; save(); return list;
+}
+export function questAdd(id, n = 1) { questsSync(); for (const q of S.quests.list) if (q.id === id && !q.claimed) q.p = Math.min(q.goal, q.p + n); save(); }
+export function questsReady() { questsSync(); return S.quests.list.filter(q => q.p >= q.goal && !q.claimed).length; }
+
+// ---------- weekend express event ----------
+export const EXPRESS_FROM = 20, EXPRESS_N = 5;
+export function expressOpen(d = new Date()) { const g = d.getDay(); return g === 6 || g === 0; }
+export function expressMsLeft() { // until it opens (weekday) or closes (weekend)
+  const d = new Date(), t0 = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const g = d.getDay(); const add = g === 6 ? 2 : g === 0 ? 1 : 6 - g;
+  return new Date(t0.getTime() + add * 864e5).getTime() - d.getTime();
+}
+export function expressLevels() {
+  const wk = weekId(); if (S.express.week !== wk) { S.express = { week: wk, done: [], picks: null }; }
+  if (!S.express.picks) {
+    const lo = Math.min(Math.max(S.best + 6, 26), 270), r = dayRng(wk + ':x'), set = new Set();
+    while (set.size < EXPRESS_N) set.add(lo + Math.floor(r() * 30));
+    S.express.picks = [...set].sort((a, b) => a - b); save();
+  }
+  return S.express.picks;
+}

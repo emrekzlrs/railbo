@@ -33,7 +33,6 @@ export class Sim {
   // ---------- player input ----------
   tapSwitch(id) {
     if (this.done) return 'done';
-    if (this.locked(id)) { this.emit('locked', { id }); return 'locked'; }
     if (this.tapsLeft <= 0) { this.emit('notaps', { id }); return 'notaps'; }
     this.tapsLeft--; this.tapsUsed++;
     if (this.ice[id]) { this.ice[id] = false; this.emit('ice', { id }); return 'ice'; }
@@ -49,15 +48,6 @@ export class Sim {
     const c = this.cross; if (!c || this.done) return;
     c.closed = !c.closed; c.closedAt = this.t; this.emit('barrier', { closed: c.closed });
   }
-  locked(id) {
-    for (const tr of this.trains) {
-      for (const p of tr.passed) if (p.id === id && tr.s - LEN < p.sClear && tr.s >= p.sDiv - 0.01) return true;
-      // also lock if a train head is within 6px before the decision point on this switch
-      if (tr.next && tr.next.id === id && tr.s > tr.nextS - 6) return true;
-    }
-    return false;
-  }
-
   // ---------- stepping ----------
   step(dt = DT) {
     if (this.done) return;

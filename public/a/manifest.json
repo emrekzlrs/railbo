@@ -1322,5 +1322,533 @@
 "appicon": {
 "w": 512,
 "h": 512
+},
+"t_tr_red_l": {
+"w": 400,
+"h": 107
+},
+"t_tr_blue_l": {
+"w": 400,
+"h": 107
+},
+"t_tr_green_l": {
+"w": 400,
+"h": 107
+},
+"t_tr_yellow_l": {
+"w": 400,
+"h": 107
+},
+"t_tr_purple_l": {
+"w": 400,
+"h": 107
+},
+"t_tr_orange_l": {
+"w": 400,
+"h": 107
+},
+"t_tr_red_c": {
+"w": 300,
+"h": 123
+},
+"t_tr_blue_c": {
+"w": 300,
+"h": 123
+},
+"t_tr_green_c": {
+"w": 300,
+"h": 123
+},
+"t_tr_yellow_c": {
+"w": 300,
+"h": 123
+},
+"t_tr_purple_c": {
+"w": 300,
+"h": 123
+},
+"t_tr_orange_c": {
+"w": 300,
+"h": 123
+},
+"t_it_red_l": {
+"w": 400,
+"h": 109
+},
+"t_it_blue_l": {
+"w": 400,
+"h": 109
+},
+"t_it_green_l": {
+"w": 400,
+"h": 109
+},
+"t_it_yellow_l": {
+"w": 400,
+"h": 109
+},
+"t_it_purple_l": {
+"w": 400,
+"h": 109
+},
+"t_it_orange_l": {
+"w": 400,
+"h": 109
+},
+"t_it_red_c": {
+"w": 300,
+"h": 124
+},
+"t_it_blue_c": {
+"w": 300,
+"h": 124
+},
+"t_it_green_c": {
+"w": 300,
+"h": 124
+},
+"t_it_yellow_c": {
+"w": 300,
+"h": 124
+},
+"t_it_purple_c": {
+"w": 300,
+"h": 124
+},
+"t_it_orange_c": {
+"w": 300,
+"h": 124
+},
+"t_jp_red_l": {
+"w": 400,
+"h": 104
+},
+"t_jp_blue_l": {
+"w": 400,
+"h": 104
+},
+"t_jp_green_l": {
+"w": 400,
+"h": 104
+},
+"t_jp_yellow_l": {
+"w": 400,
+"h": 104
+},
+"t_jp_purple_l": {
+"w": 400,
+"h": 104
+},
+"t_jp_orange_l": {
+"w": 400,
+"h": 104
+},
+"t_jp_red_c": {
+"w": 300,
+"h": 117
+},
+"t_jp_blue_c": {
+"w": 300,
+"h": 117
+},
+"t_jp_green_c": {
+"w": 300,
+"h": 117
+},
+"t_jp_yellow_c": {
+"w": 300,
+"h": 117
+},
+"t_jp_purple_c": {
+"w": 300,
+"h": 117
+},
+"t_jp_orange_c": {
+"w": 300,
+"h": 117
+},
+"t_ch_red_l": {
+"w": 400,
+"h": 107
+},
+"t_ch_blue_l": {
+"w": 400,
+"h": 107
+},
+"t_ch_green_l": {
+"w": 400,
+"h": 107
+},
+"t_ch_yellow_l": {
+"w": 400,
+"h": 107
+},
+"t_ch_purple_l": {
+"w": 400,
+"h": 107
+},
+"t_ch_orange_l": {
+"w": 400,
+"h": 107
+},
+"t_ch_red_c": {
+"w": 300,
+"h": 122
+},
+"t_ch_blue_c": {
+"w": 300,
+"h": 122
+},
+"t_ch_green_c": {
+"w": 300,
+"h": 122
+},
+"t_ch_yellow_c": {
+"w": 300,
+"h": 122
+},
+"t_ch_purple_c": {
+"w": 300,
+"h": 122
+},
+"t_ch_orange_c": {
+"w": 300,
+"h": 122
+},
+"t_metro_red_l": {
+"w": 400,
+"h": 110
+},
+"t_metro_blue_l": {
+"w": 400,
+"h": 110
+},
+"t_metro_green_l": {
+"w": 400,
+"h": 110
+},
+"t_metro_yellow_l": {
+"w": 400,
+"h": 110
+},
+"t_metro_purple_l": {
+"w": 400,
+"h": 110
+},
+"t_metro_orange_l": {
+"w": 400,
+"h": 110
+},
+"t_metro_red_c": {
+"w": 300,
+"h": 120
+},
+"t_metro_blue_c": {
+"w": 300,
+"h": 120
+},
+"t_metro_green_c": {
+"w": 300,
+"h": 120
+},
+"t_metro_yellow_c": {
+"w": 300,
+"h": 120
+},
+"t_metro_purple_c": {
+"w": 300,
+"h": 120
+},
+"t_metro_orange_c": {
+"w": 300,
+"h": 120
+},
+"t_night_red_l": {
+"w": 400,
+"h": 109
+},
+"t_night_blue_l": {
+"w": 400,
+"h": 109
+},
+"t_night_green_l": {
+"w": 400,
+"h": 109
+},
+"t_night_yellow_l": {
+"w": 400,
+"h": 109
+},
+"t_night_purple_l": {
+"w": 400,
+"h": 109
+},
+"t_night_orange_l": {
+"w": 400,
+"h": 109
+},
+"t_night_red_c": {
+"w": 300,
+"h": 121
+},
+"t_night_blue_c": {
+"w": 300,
+"h": 121
+},
+"t_night_green_c": {
+"w": 300,
+"h": 121
+},
+"t_night_yellow_c": {
+"w": 300,
+"h": 121
+},
+"t_night_purple_c": {
+"w": 300,
+"h": 121
+},
+"t_night_orange_c": {
+"w": 300,
+"h": 121
+},
+"t_service_red_l": {
+"w": 400,
+"h": 112
+},
+"t_service_blue_l": {
+"w": 400,
+"h": 112
+},
+"t_service_green_l": {
+"w": 400,
+"h": 112
+},
+"t_service_yellow_l": {
+"w": 400,
+"h": 112
+},
+"t_service_purple_l": {
+"w": 400,
+"h": 112
+},
+"t_service_orange_l": {
+"w": 400,
+"h": 112
+},
+"t_service_red_c": {
+"w": 300,
+"h": 121
+},
+"t_service_blue_c": {
+"w": 300,
+"h": 121
+},
+"t_service_green_c": {
+"w": 300,
+"h": 121
+},
+"t_service_yellow_c": {
+"w": 300,
+"h": 121
+},
+"t_service_purple_c": {
+"w": 300,
+"h": 121
+},
+"t_service_orange_c": {
+"w": 300,
+"h": 121
+},
+"t_freight_red_l": {
+"w": 400,
+"h": 145
+},
+"t_freight_blue_l": {
+"w": 400,
+"h": 145
+},
+"t_freight_green_l": {
+"w": 400,
+"h": 145
+},
+"t_freight_yellow_l": {
+"w": 400,
+"h": 145
+},
+"t_freight_purple_l": {
+"w": 400,
+"h": 145
+},
+"t_freight_orange_l": {
+"w": 400,
+"h": 145
+},
+"t_freight_red_c": {
+"w": 300,
+"h": 103
+},
+"t_freight_blue_c": {
+"w": 300,
+"h": 103
+},
+"t_freight_green_c": {
+"w": 300,
+"h": 103
+},
+"t_freight_yellow_c": {
+"w": 300,
+"h": 103
+},
+"t_freight_purple_c": {
+"w": 300,
+"h": 103
+},
+"t_freight_orange_c": {
+"w": 300,
+"h": 103
+},
+"t_steam_red_l": {
+"w": 400,
+"h": 107
+},
+"t_steam_blue_l": {
+"w": 400,
+"h": 107
+},
+"t_steam_green_l": {
+"w": 400,
+"h": 107
+},
+"t_steam_yellow_l": {
+"w": 400,
+"h": 107
+},
+"t_steam_purple_l": {
+"w": 400,
+"h": 107
+},
+"t_steam_orange_l": {
+"w": 400,
+"h": 107
+},
+"t_steam_red_c": {
+"w": 300,
+"h": 123
+},
+"t_steam_blue_c": {
+"w": 300,
+"h": 123
+},
+"t_steam_green_c": {
+"w": 300,
+"h": 123
+},
+"t_steam_yellow_c": {
+"w": 300,
+"h": 123
+},
+"t_steam_purple_c": {
+"w": 300,
+"h": 123
+},
+"t_steam_orange_c": {
+"w": 300,
+"h": 123
+},
+"t_bullet_red_l": {
+"w": 400,
+"h": 128
+},
+"t_bullet_blue_l": {
+"w": 400,
+"h": 128
+},
+"t_bullet_green_l": {
+"w": 400,
+"h": 128
+},
+"t_bullet_yellow_l": {
+"w": 400,
+"h": 128
+},
+"t_bullet_purple_l": {
+"w": 400,
+"h": 128
+},
+"t_bullet_orange_l": {
+"w": 400,
+"h": 128
+},
+"t_bullet_red_c": {
+"w": 300,
+"h": 149
+},
+"t_bullet_blue_c": {
+"w": 300,
+"h": 149
+},
+"t_bullet_green_c": {
+"w": 300,
+"h": 149
+},
+"t_bullet_yellow_c": {
+"w": 300,
+"h": 149
+},
+"t_bullet_purple_c": {
+"w": 300,
+"h": 149
+},
+"t_bullet_orange_c": {
+"w": 300,
+"h": 149
+},
+"t_gold_red_l": {
+"w": 400,
+"h": 107
+},
+"t_gold_blue_l": {
+"w": 400,
+"h": 107
+},
+"t_gold_green_l": {
+"w": 400,
+"h": 107
+},
+"t_gold_yellow_l": {
+"w": 400,
+"h": 107
+},
+"t_gold_purple_l": {
+"w": 400,
+"h": 107
+},
+"t_gold_orange_l": {
+"w": 400,
+"h": 107
+},
+"t_gold_red_c": {
+"w": 300,
+"h": 124
+},
+"t_gold_blue_c": {
+"w": 300,
+"h": 124
+},
+"t_gold_green_c": {
+"w": 300,
+"h": 124
+},
+"t_gold_yellow_c": {
+"w": 300,
+"h": 124
+},
+"t_gold_purple_c": {
+"w": 300,
+"h": 124
+},
+"t_gold_orange_c": {
+"w": 300,
+"h": 124
 }
 }

@@ -34,11 +34,11 @@ export class Board {
   }
   stationKey(color) { return `st_${this.world.st}_${color}`; }
   trainKeys(color) {
-    if (this.gold) return ['t_gold_l', 't_gold_c'];
+    // every train is painted in the color of the station it is heading to
     const s = this.skin;
     if (s === 'classic') return [`t_${color}_l`, `t_${color}_c`];
     const map = { service: 't_service', freight: 't_freight', steam: 't_steam', bullet: 't_bullet', redexp: 't_tr', nightexp: 't_night', goldexp: 't_gold' };
-    const b = map[s] || this.world.train;
+    const b = (map[s] || this.world.train) + '_' + color;
     return [b + '_l', b + '_c'];
   }
   allKeys() {
@@ -197,23 +197,37 @@ export class Board {
   drawLevers(c, now) {
     const sim = this.sim;
     for (const s of this.net.sw) {
-      const st = sim.swState[s.id], locked = sim.locked(s.id), ice = sim.ice[s.id];
+      const st = sim.swState[s.id], ice = sim.ice[s.id];
       c.save(); c.translate(s.lx, s.ly);
       c.beginPath(); c.arc(1.5, 3, 17, 0, 7); c.fillStyle = 'rgba(0,0,0,.28)'; c.fill();
       const pulse = this.hint === s.id ? 1 + 0.12 * Math.sin(now * 8) : 1;
       c.scale(pulse, pulse);
-      drawImg(c, sim.tapsLeft > 0 ? 'lever' : 'lever_off', 0, 0, 36, { flip: !!st, alpha: locked ? 0.6 : 1 });
+      drawImg(c, sim.tapsLeft > 0 ? 'lever' : 'lever_off', 0, 0, 36, { flip: !!st });
       if (ice) drawImg(c, 'w_frozen', 0, 0, 38, { alpha: 0.92 });
       c.restore();
       const ry = this.ripples && this.ripples[s.id];
       if (ry && now - ry < 0.35) { const k = (now - ry) / 0.35; c.beginPath(); c.arc(s.lx, s.ly, 18 + k * 18, 0, 7); c.strokeStyle = `rgba(255,233,120,${1 - k})`; c.lineWidth = 3; c.stroke(); }
     }
   }
-  drawSignals(c) {
+  drawSignals(c, now) {
     const sim = this.sim;
     this.lv.entries.forEach((e, i) => {
       const y = this.net.ys[e];
       drawImg(c, sim.signals[i] ? 'sig_green' : 'sig_red', MOUTH_X + 30, y - 24, 15, { shadow: 3 });
+      // tunnel lamp: shows the color of the train coming through this tunnel before it comes out
+      const tr = sim.trains.find(t => t.entry === e && !t.arrived && t.path.at(t.s)[0] < MOUTH_X + 4);
+      const lx = MOUTH_X + 30, ly = y - 50; // on top of the signal post
+      c.beginPath(); c.arc(lx, ly, 12, 0, 7); c.fillStyle = "#2b1a0e"; c.fill();
+      c.lineWidth = 2; c.strokeStyle = '#d9a441'; c.stroke();
+      if (tr) {
+        const fog = this.lv.weather === 'fog', col = fog ? '#9a9a9a' : COLOR_HEX[tr.color];
+        const k = 0.75 + 0.25 * Math.sin(now * 14);
+        const g = c.createRadialGradient(lx, ly, 0, lx, ly, 32);
+        g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+        c.globalAlpha = 0.55 * k; c.fillStyle = g; c.beginPath(); c.arc(lx, ly, 32, 0, 7); c.fill(); c.globalAlpha = 1;
+        c.beginPath(); c.arc(lx, ly, 8.5, 0, 7); c.fillStyle = col; c.fill();
+        if (fog) { c.save(); c.fillStyle = '#fff'; c.font = '900 9px "Fira Sans"'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', lx, ly + .5); c.restore(); }
+      } else { c.beginPath(); c.arc(lx, ly, 8.5, 0, 7); c.fillStyle = '#4a3a2c'; c.fill(); }
     });
   }
   sigPos(i) { const y = this.net.ys[this.lv.entries[i]]; return [MOUTH_X + 30, y - 24]; }
@@ -234,6 +248,12 @@ export class Board {
       const gr = c.createRadialGradient(hx, hy, 0, hx, hy, night ? 46 : 22);
       gr.addColorStop(0, `rgba(255,240,180,${(night ? .6 : .35) * alpha})`); gr.addColorStop(1, 'rgba(255,230,150,0)');
       c.fillStyle = gr; c.beginPath(); c.arc(hx, hy, night ? 46 : 22, 0, 7); c.fill();
+      if (this.gold) { // Altın Tren: golden glow along the train
+        const g = p.at(s - LEN / 2);
+        const gg = c.createRadialGradient(g[0], g[1], 0, g[0], g[1], 70);
+        gg.addColorStop(0, `rgba(255,214,74,${.55 * alpha})`); gg.addColorStop(1, 'rgba(255,214,74,0)');
+        c.fillStyle = gg; c.beginPath(); c.arc(g[0], g[1], 70, 0, 7); c.fill();
+      }
       const cars = [[kc, s - LL - GAP - LC / 2, LC, LC + 3], [kl, s - LL / 2, LL, LL + 4]];
       for (const [k, sc, L, wdraw] of cars) {
         const fa = p.at(sc + L * .34), ba = p.at(sc - L * .34);

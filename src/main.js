@@ -1,11 +1,11 @@
 import { loadManifest, preload, sfx, audioUnlock, musicUpdate, audioPause, url } from './assets.js';
-import { S, load, save, saveNow, canPlay, loseHeart, refillHearts, addCoins, spend, goldActive, addGold, levelCoins, PRICES, HEART_MAX, heartMsLeft, infinite,
+import { S, load, save, saveNow, canPlay, loseHeart, refillHearts, addCoins, spend, goldActive, addGold, levelCoins, PRICES, heartMax, heartMsLeft, infinite, heartMs, previewCount, magnetMult, BOOSTS, BINOC_LEVELS, questAdd, questsReady, expressLevels, EXPRESS_N,
   dailyAvailable, dailyIndex, claimDaily, DAILY, passAdd, passSync, stamp, ownSkin, tickHearts } from './state.js';
 import { t, setLang, getLang } from './i18n.js';
 import { WORLDS } from './worlds.js';
 import { Game } from './game/game.js';
 import { h, bg, icon, button, panel, modal, toast, setRoot, confetti, fmt, fmtTime, closeBtn, buildHome, worldsScreen, shopScreen, collectionScreen,
-  achScreen, leagueScreen, passScreen, passportScreen, settingsModal, loadingScreen } from './ui.js';
+  achScreen, leagueScreen, passScreen, passportScreen, settingsModal, loadingScreen, boostModal, workshopScreen, questsModal, expressModal, peekModal } from './ui.js';
 import { leagueSync, openChest } from './meta.js';
 import { isNative, adsInit, iapInit, notifInit, schedule, showInterstitial, showRewarded, buy, onPurchase, shareFile, priceOf, haptic as rawHaptic } from './native.js';
 import { PRODUCTS, INTERSTITIAL_FROM_LEVEL, INTERSTITIAL_EVERY, NO_AD_AFTER_PURCHASE_MS } from './config.js';
@@ -74,6 +74,9 @@ class App {
   openLeague() { leagueSync(); this.openScreen(leagueScreen); }
   openPass() { this.openScreen(passScreen); }
   openPassport() { this.openScreen(passportScreen); }
+  openWorkshop() { this.openScreen(workshopScreen); }
+  questsModal() { questsModal(this); }
+  expressModal() { expressModal(this); }
   settingsModal() { settingsModal(this); }
   back() {
     const sc = document.querySelector('.scrim'); if (sc) { sc.click(); return; }
@@ -81,11 +84,15 @@ class App {
     if (this.screens.length) { this.closeScreen(this.screens[this.screens.length - 1]); return; }
   }
   // ---------- level flow ----------
-  startLevel(n) {
+  startLevel(n, o = {}) {
     if (n > 300) return;
-    if (n > S.best + 1) return;
+    if (n > S.best + 1 && !o.express) return;
     if (!canPlay()) { this.heartsModal(); return; }
     const lv = LEVELS[n - 1];
+    if (!o.boosts && n >= 6) { boostModal(this, lv, boosts => this.startLevel(n, { ...o, boosts })); return; }
+    const bo = o.boosts || {};
+    if (Object.values(bo).some(Boolean)) questAdd('boost');
+    this.mode = o.express ? 'express' : 'normal';
     document.querySelectorAll('.scrim').forEach(e => e.remove());
     this.screens.forEach(s => { clearInterval(s._tb && s._tb._iv); s.remove(); }); this.screens = [];
     if (this.home) { clearInterval(this.home._tb._iv); this.home.remove(); this.home = null; }
@@ -93,7 +100,10 @@ class App {
     this.gameLayer = h('div', 'layer'); appEl.prepend(this.gameLayer);
     this.level = lv; this.contUsed = 0; this.adRevived = false;
     const g = new Game(this.gameLayer, lv, {
-      gold: goldActive(),
+      gold: goldActive(), preview: previewCount(lv),
+      slow: !!bo.slow, shield: !!bo.shield, deice: !!bo.deice, taps: bo.taps ? 3 : 0,
+      onPeek: () => this.peek(),
+      onShield: () => this.haptic('medium'),
       onEnd: r => this.levelEnd(r),
       onPause: () => this.pause(),
       onNeedTaps: () => this.needTaps(),
@@ -140,7 +150,7 @@ class App {
       p.appendChild(h('div', 'mtitle ot red', t('pause'), `top:-${p._top - 1.4}rem`));
       const b = h('div', '', '', 'display:flex;flex-direction:column;align-items:center;gap:1.2rem;padding-top:1rem');
       b.appendChild(button('green', t('resume'), () => { close(); this.game && this.game.setPaused(false); }, { w: 26 }));
-      b.appendChild(button('yellow', t('retry'), () => { close(); loseHeart(); this.leaveGame(() => this.startLevel(this.level.n)); }, { w: 26 }));
+      b.appendChild(button('yellow', t('retry'), () => { close(); loseHeart(); this.leaveGame(() => this.startLevel(this.level.n, { express: this.mode === 'express' })); }, { w: 26 }));
       b.appendChild(button('red', t('home'), () => { close(); loseHeart(); this.leaveGame(); }, { w: 26, sub: t('quit_warn') }));
       const row = h('div', 'row', '', 'gap:1.6rem;margin-top:.6rem');
       for (const [k, key] of [['sound', 'btn_sound'], ['music', 'btn_music'], ['vib', 'btn_vib']]) {
@@ -180,20 +190,30 @@ class App {
   }
   levelEnd(r) {
     const lv = this.level, sim = r.sim;
+    const g0 = this.game, express = this.mode === 'express';
+    questAdd('deliver', sim.delivered); if (g0 && g0.combo15) questAdd('combo', g0.combo15);
     if (r.win) {
       S.ads.since++;
       const stars = sim.stars(), prev = S.stars[lv.n] || 0;
-      S.stars[lv.n] = Math.max(prev, stars);
-      const firstClear = lv.n > S.best;
-      if (firstClear) S.best = lv.n;
-      if (stars === 3 && prev < 3) S.stats.threeStars++;
+      let firstClear = false;
+      if (!express) {
+        S.stars[lv.n] = Math.max(prev, stars);
+        firstClear = lv.n > S.best;
+        if (firstClear) S.best = lv.n;
+        if (stars === 3 && prev < 3) S.stats.threeStars++;
+      } else if (!S.express.done.includes(lv.n)) S.express.done.push(lv.n);
       S.stats.wins++; S.stats.delivered += sim.delivered; S.stats.tips += sim.tips.filter(x => x.used).length;
-      let coins = levelCoins(stars, lv.boss) + sim.coinsTip;
+      questAdd('win'); if (stars === 3) questAdd('three'); if (g0 && !g0.crashes) questAdd('clean');
+      if (S.binoc > 0) S.binoc--;
+      const combo = g0 ? g0.comboMult : 1, mag = magnetMult();
+      let coins = Math.round((levelCoins(stars, lv.boss) + sim.coinsTip) * combo * mag * (express ? 2 : 1));
       const gold = goldActive(); if (gold) coins *= 2;
       addCoins(coins);
+      this.lastBonus = { combo, mag, express };
+      if (express && S.express.done.length === EXPRESS_N && !S.express.chest) { S.express.chest = 1; this.pendingChest = 2; }
       S.league.score += stars; passAdd(sim.delivered * 5 + stars * 10);
       let newStamp = false;
-      if (firstClear && lv.n % 50 === 0) newStamp = stamp(lv.world);
+      if (firstClear && !express && lv.n % 50 === 0) newStamp = stamp(lv.world);
       save(); sfx('win'); this.haptic('light');
       this.winModal(lv, stars, coins, gold, newStamp);
     } else {
@@ -219,6 +239,9 @@ class App {
       const cv = h('div', 'row', `${icon('coin', 5)}<b class="ot gold cv" style="font-size:3.4rem;margin-left:1rem">+${coins}</b>${gold ? `<span style="margin-left:.8rem;background:#f2b632;border-radius:1rem;padding:.2rem .6rem;color:#7a4d06;font-size:1.2rem">x2 ${icon('t_gold_l', 3.4, 'height:1.4rem')}</span>` : ''}`,
         'justify-content:center;background:rgba(0,0,0,.25);border-radius:1.6rem;margin:1rem 6rem;padding:.8rem');
       p.appendChild(cv);
+      const lb = this.lastBonus || {}; const tags = [];
+      if (lb.combo > 1) tags.push(t('combo_bonus', lb.combo)); if (lb.mag > 1) tags.push(t('magnet_bonus', Math.round((lb.mag - 1) * 100))); if (lb.express) tags.push(t('express') + ' x2');
+      if (tags.length) p.appendChild(h('div', 'ot thin gold', tags.join(' · '), 'text-align:center;font-size:1.4rem;margin-top:-.4rem'));
       const b = h('div', '', '', 'display:flex;flex-direction:column;align-items:center;gap:1rem;padding-top:.6rem');
       const x2 = button('yellow', t('x2coins'), async () => {
         if (doubled) return; const ok = await showRewarded();
@@ -226,7 +249,9 @@ class App {
       }, { w: 30, sub: t('watch_ad'), play: true });
       b.appendChild(x2);
       const next = Math.min(300, lv.n + 1);
-      b.appendChild(button('green', t('cont'), () => { close(); this.leaveGame(() => { if (newStamp) this.stampModal(lv.world, () => this.afterWin(next)); else this.afterWin(next); }); }, { w: 26 }));
+      b.appendChild(button('green', t('cont'), () => { close(); this.leaveGame(() => {
+        if (this.mode === 'express') { this.showHome(); this.afterExpress(); return; }
+        if (newStamp) this.stampModal(lv.world, () => this.afterWin(next)); else this.afterWin(next); }); }, { w: 26 }));
       const row = h('div', 'row', '', 'gap:2rem;margin-top:.4rem');
       const home = h('div', 'rbtn', '', `background-image:${bg('btn_home')}`); home.onclick = () => { sfx('button'); close(); this.leaveGame(() => { if (newStamp) this.stampModal(lv.world, () => this.showHome()); else this.showHome(); }); };
       const share = h('div', 'rbtn', `<span class="ot thin" style="position:absolute;left:50%;bottom:-1.8rem;transform:translateX(-50%);font-size:1.1rem;white-space:nowrap">${t('share')}</span>`, `background-image:${bg('btn_arrow')}`);
@@ -239,6 +264,15 @@ class App {
       setTimeout(() => confetti(document.querySelector('.scrim') || appEl), 50);
       return wrap;
     });
+  }
+  afterExpress() {
+    if (this.pendingChest) { const c = openChest(this.pendingChest); this.pendingChest = 0; save(); toast(`${t('chest_open')}<br>+${c.coins} ${t('coins')}`, 2400); this.refreshTop(); }
+    this.expressModal();
+  }
+  peek() { // tapped a hidden departure -> offer binoculars
+    if (!this.game) return;
+    this.game.setPaused(true);
+    peekModal(this, ok => { if (ok && this.game) this.game.setPreview(previewCount(this.level)); this.game && this.game.setPaused(false); });
   }
   afterWin(next) {
     if (isNative && S.best >= 3 && !S.seen.notifAsked && S.settings.notif) { S.seen.notifAsked = 1; save(); notifInit().then(() => this.scheduleNotifs()); }
@@ -259,7 +293,7 @@ class App {
       const doRevive = () => { close(); if (r.reason === 'wrong') { sim.wrong = 2; sim.done = false; this.game.endSent = false; this.game.setPaused(false); } else this.game.revive(); };
       if (!this.adRevived) b.appendChild(button('green', t('revive_ad'), async () => { const ok = await showRewarded(); if (ok) { this.adRevived = true; doRevive(); } else toast(t('ad_fail')); }, { w: 34, sub: t('revive_ad_sub'), play: true }));
       b.appendChild(button('yellow', t('revive_coins'), () => { if (spend(price)) { sfx('coin'); this.contUsed++; doRevive(); } else { toast(t('not_enough')); } }, { w: 30, sub: t('coins_n', price), icon: 'coin' }));
-      b.appendChild(button('red', t('retry'), () => { close(); this.finalFail(() => this.startLevel(lv.n)); }, { w: 22, h: 4.8, size: 1.8 }));
+      b.appendChild(button('red', t('retry'), () => { close(); this.finalFail(() => this.startLevel(lv.n, { express: this.mode === 'express' })); }, { w: 22, h: 4.8, size: 1.8 }));
       const home = h('div', 'rbtn', '', `background-image:${bg('btn_home')};margin-top:.4rem`); home.onclick = () => { sfx('button'); close(); this.finalFail(); };
       b.appendChild(home);
       p.appendChild(b);
@@ -285,18 +319,18 @@ class App {
   heartsModal() {
     modal(close => {
       const p = panel('panel_lose', 44, 40);
-      const full = S.hearts >= HEART_MAX || infinite();
+      const full = S.hearts >= heartMax() || infinite();
       p.appendChild(h('div', 'mtitle ot', full ? t('hearts_full') : t('no_hearts'), `top:-${p._top - 1.6}rem;font-size:2.6rem;--oc:#3b3b3b`));
       p.appendChild(closeBtn(close, `right:-.6rem;top:-${p._top - 1}rem`));
       const row = h('div', 'row', '', 'justify-content:center;gap:.4rem;margin:.6rem 0');
-      for (let i = 0; i < HEART_MAX; i++) row.innerHTML += icon(i < S.hearts || infinite() ? 'heart' : 'heart_off', 5);
+      for (let i = 0; i < heartMax(); i++) row.innerHTML += icon(i < S.hearts || infinite() ? 'heart' : 'heart_off', 5);
       p.appendChild(row);
       const tm = h('div', 'ot thin cream', '', 'text-align:center;font-size:1.7rem;margin-bottom:1rem'); p.appendChild(tm);
-      const upd = () => { tm.textContent = infinite() ? t('inf_hearts') + ' · ' + fmtTime(S.infUntil - Date.now()) : S.hearts >= HEART_MAX ? t('hearts_full') : t('next_heart', fmtTime(heartMsLeft())); };
+      const upd = () => { tm.textContent = infinite() ? t('inf_hearts') + ' · ' + fmtTime(S.infUntil - Date.now()) : S.hearts >= heartMax() ? t('hearts_full') : t('next_heart', fmtTime(heartMsLeft())); };
       upd(); const iv = setInterval(() => { if (!document.body.contains(tm)) return clearInterval(iv); upd(); }, 1000);
       const b = h('div', '', '', 'display:flex;flex-direction:column;align-items:center;gap:1rem');
       if (!full) {
-        b.appendChild(button('green', '+1 ' + (getLang() === 'tr' ? 'CAN' : 'LIFE'), async () => { const ok = await showRewarded(); if (ok) { S.hearts = Math.min(HEART_MAX, S.hearts + 1); save(); this.refreshTop(); close(); } else toast(t('ad_fail')); }, { w: 28, sub: t('watch_ad'), play: true }));
+        b.appendChild(button('green', '+1 ' + (getLang() === 'tr' ? 'CAN' : 'LIFE'), async () => { const ok = await showRewarded(); if (ok) { S.hearts = Math.min(heartMax(), S.hearts + 1); save(); this.refreshTop(); close(); } else toast(t('ad_fail')); }, { w: 28, sub: t('watch_ad'), play: true }));
         b.appendChild(button('yellow', t('refill'), () => { if (spend(PRICES.hearts)) { refillHearts(); sfx('coin'); this.refreshTop(); close(); } else toast(t('not_enough')); }, { w: 28, sub: t('coins_n', PRICES.hearts), icon: 'coin' }));
       }
       b.appendChild(button('green', t('inf_hearts') + ' 3' + (getLang() === 'tr' ? 's' : 'h'), () => { close(); this.purchase('railbo_hearts_3h'); }, { w: 28, h: 4.8, size: 1.7 }));
@@ -403,7 +437,7 @@ class App {
   scheduleNotifs() {
     if (!isNative || !S.settings.notif) { schedule([]); return; }
     const list = [];
-    if (S.hearts < HEART_MAX && !infinite()) list.push({ id: 1, title: 'Railbo', body: t('n_hearts'), at: new Date(Date.now() + heartMsLeft() + (HEART_MAX - S.hearts - 1) * 15 * 60e3) });
+    if (S.hearts < heartMax() && !infinite()) list.push({ id: 1, title: 'Railbo', body: t('n_hearts'), at: new Date(Date.now() + heartMsLeft() + (heartMax() - S.hearts - 1) * heartMs()) });
     const tm = new Date(); tm.setDate(tm.getDate() + 1); tm.setHours(19, 0, 0, 0);
     list.push({ id: 2, title: 'Railbo', body: t('n_daily'), at: tm });
     const d3 = new Date(Date.now() + 3 * 864e5); d3.setHours(18, 30, 0, 0);
@@ -413,7 +447,7 @@ class App {
 }
 
 const app = new App();
-window.__app = app;
+window.__app = app; // handy for debugging
 function showFatal(e) {
   try { console.error('BOOT', e); const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#2a1a0c;color:#ffe9a8;font:14px sans-serif;padding:24px;white-space:pre-wrap;overflow:auto';
     d.textContent = 'Railbo açılırken hata oluştu:\n\n' + (e && (e.stack || e.message) || e); document.body.appendChild(d); } catch (x) {}

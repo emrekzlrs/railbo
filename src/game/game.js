@@ -27,7 +27,13 @@ export class Game {
     window.addEventListener('resize', this.resize);
     this.canvas.addEventListener('pointerdown', this.onDown);
     this.rec = new Recorder();
+    this.preview = opts.preview ?? 4; this.shield = !!opts.shield; this.slow = !!opts.slow;
+    if (opts.deice) this.sim.ice = this.sim.ice.map(() => false);
+    if (opts.taps) this.sim.tapsLeft += opts.taps;
+    this.streak = 0; this.bestStreak = 0; this.combo15 = 0; this.comboFx = 0; this.crashes = 0;
   }
+  get comboMult() { return this.bestStreak >= 10 ? 2 : this.bestStreak >= 7 ? 1.5 : this.bestStreak >= 4 ? 1.2 : 1; }
+  setPreview(n) { this.preview = n; }
   async start() {
     await preload(this.board.allKeys());
     this.resize();
@@ -62,7 +68,7 @@ export class Game {
     requestAnimationFrame(this.frame);
     let dt = Math.min(0.1, (ts - this.last) / 1000); this.last = ts;
     if (!this.paused) {
-      this.acc += dt;
+      this.acc += dt * (this.slow && this.sim.t < 10 ? 0.5 : 1);
       while (this.acc >= DT) { this.sim.step(DT); this.acc -= DT; }
       this.now += dt;
       this.handleEvents();
@@ -85,7 +91,6 @@ export class Game {
         case 'spawn': if (Math.random() < 0.5) sfx('horn', 0.35, 0.95 + Math.random() * 0.1); break;
         case 'switch': sfx('switch', 0.9); haptic('light'); break;
         case 'ice': sfx('ice', 0.8); haptic('light'); break;
-        case 'locked': sfx('locked', 0.7); break;
         case 'notaps': sfx('locked', 0.7); this.opts.onNeedTaps && this.opts.onNeedTaps(); break;
         case 'signal': sfx('signal', 0.7); break;
         case 'cow': sfx('moo', 0.7); break;
@@ -95,15 +100,24 @@ export class Game {
           const row = sim.net.stationRow[e.color], y = sim.net.ys[row], x = sim.net.L.stopX;
           sfx('deliver', 0.8); if (e.tip) { sfx('tip', 0.7); b.addFx('coin', x - 20, y - 30, { text: '+' + e.tip }); }
           b.addFx('spark', x, y - 20); b.addFx('coin', x, y - 10); haptic('light');
+          this.streak++; if (this.streak > this.bestStreak) this.bestStreak = this.streak;
+          if (this.streak === 4 || this.streak === 7 || this.streak === 10) { this.comboFx = 1.4; sfx('star', 0.6, 1 + this.streak * 0.02); }
+          if (this.streak === 7) this.combo15++;
           break; }
         case 'wrong': {
           const tr = sim.trains.find(q => q.i === e.i); const row = tr ? tr.path.endRow : 0, y = sim.net.ys[row];
-          sfx('wrong', 0.8); haptic('medium'); b.addFx('wrong', sim.net.L.stopX, y - 26); b.shake = 0.25; break; }
+          this.streak = 0; sfx('wrong', 0.8); haptic('medium'); b.addFx('wrong', sim.net.L.stopX, y - 26); b.shake = 0.25; break; }
         case 'crash':
+          this.streak = 0; this.crashes++;
           sfx('crash', 1); haptic('heavy'); b.shake = 0.7; b.addFx('boom', e.at[0], e.at[1]);
           for (let k = 0; k < 5; k++) b.addFx('smoke', e.at[0] + (Math.random() - .5) * 30, e.at[1] + (Math.random() - .5) * 20, { k: k % 2 ? 'smoke0' : 'smoke1', t: -k * 0.15 });
           break;
         case 'revive': sfx('whoosh', 0.6); break;
+      }
+      if (e.type === 'crash' && this.shield && !this.endSent) { // shield booster: forgive one crash
+        this.shield = false; this.endSent = true;
+        setTimeout(() => { this.revive(); this.shieldMsg = 2.2; this.opts.onShield && this.opts.onShield(); }, 1100);
+        continue;
       }
       if ((e.type === 'win' || e.type === 'fail' || e.type === 'crash') && !this.endSent) {
         this.endSent = true;
@@ -128,6 +142,7 @@ export class Game {
     if (this.hud) {
       if (Math.hypot(p.sx - this.hud.pause[0], p.sy - this.hud.pause[1]) < 34) { sfx('button'); this.opts.onPause(); return; }
       const lb = this.hud.lever; if (Math.hypot(p.sx - lb[0], p.sy - lb[1]) < 40 && sim.tapsLeft <= 0) { this.opts.onNeedTaps(); return; }
+      if (this.hud.hidden && this.hud.hidden.some(([x, y]) => Math.abs(p.sx - x) < 34 && Math.abs(p.sy - y) < 44)) { sfx('button'); this.opts.onPeek && this.opts.onPeek(); return; }
     }
     if (this.paused) return;
     let best = null, bd = 1e9;
@@ -172,9 +187,14 @@ export class Game {
     const slots = [bp(305, 395), bp(690, 395), bp(1078, 395), bp(1465, 395)];
     const up = sim.queue.slice(0, 4);
     const fog = lv.weather === 'fog';
-    const [locoKey] = this.board.trainKeys('red');
+    const hidden = [];
     up.forEach((q, i) => {
       const [sx, sy] = slots[i];
+      if (i >= this.preview) { // hidden departure: '?' ticket (tap to get binoculars)
+        drawImg(c, 'ticket', sx, sy, 60, { shadow: 3, alpha: 0.55 });
+        txt(c, '?', sx, sy + 2, 30, '#ffe9a8', '#4a2a14', 5);
+        hidden.push([sx, sy]); return;
+      }
       drawImg(c, i === 0 ? 'ticket_gold' : 'ticket', sx, sy, i === 0 ? 66 : 60, { shadow: 3 });
       rr(c, sx - 22, sy - 44, 20, 17, 5); c.fillStyle = '#4a2a14'; c.fill();
       txt(c, String.fromCharCode(65 + lv.entries.indexOf(q.entry)), sx - 12, sy - 31, 12, '#fff', null);
@@ -189,7 +209,19 @@ export class Game {
     const lv2 = bp(2010, 420);
     drawImg(c, sim.tapsLeft > 0 ? 'lever' : 'lever_off', lv2[0], lv2[1] - 12, 56);
     txt(c, 'x' + sim.tapsLeft, lv2[0], lv2[1] + 38, 20, sim.tapsLeft <= 1 ? '#ff8a7a' : '#ffe9a8', '#1d2a2a', 5);
-    this.hud = { pause: pz, lever: [lv2[0], lv2[1]] };
+    this.hud = { pause: pz, lever: [lv2[0], lv2[1]], hidden };
+    // combo / slow motion / shield badges above the board
+    const by0 = BY - 24;
+    if (this.comboMult > 1 && this.streak >= 4) {
+      const k = this.comboFx > 0 ? 1 + 0.25 * Math.sin(this.comboFx * 9) * this.comboFx / 1.4 : 1;
+      c.save(); c.translate(270, by0); c.scale(k, k);
+      rr(c, -78, -17, 156, 34, 17); c.fillStyle = 'rgba(122,31,20,.92)'; c.fill(); c.strokeStyle = '#ffd44a'; c.lineWidth = 2.5; c.stroke();
+      txt(c, t('combo') + ' x' + this.comboMult, 0, 7, 19, '#ffd44a', '#3b2210', 4);
+      c.restore();
+    }
+    if (this.comboFx > 0) this.comboFx = Math.max(0, this.comboFx - dt);
+    if (this.slow && sim.t < 10) txt(c, t('slow_mo') + ' ' + Math.ceil(10 - sim.t) + 's', 270, by0 - 34, 15, '#9fd2ff', '#1d2a2a', 4);
+    if (this.shieldMsg > 0) { txt(c, t('shield_used'), 270, by0 - 60, 20, '#ffe9a8', '#3b2210', 5); this.shieldMsg -= dt; }
     // tutorial hint
     if (this.board.hint !== null && this.board.hint !== undefined) {
       const s = sim.net.sw[this.board.hint];
