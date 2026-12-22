@@ -23,29 +23,28 @@ function params(n) {
   return { w, k, boss, d };
 }
 
-const SPEEDUP = 1.35; // trains ~35% faster than v1
 
 function design(n, r) {
   const { w, k, boss, d } = params(n);
   let R, E, Lk, N, V, gapMean, minWin, slack;
   if (n <= 15) {
     const tut = [[2,1,1,3],[2,1,1,4],[3,1,2,4],[3,1,2,5],[3,1,2,5],[3,1,3,6],[3,2,2,5],[3,2,3,6],[3,2,3,6],[3,2,3,7],[3,1,3,7],[4,1,4,7],[4,2,3,7],[4,2,4,8],[4,2,4,8]][n - 1];
-    [R, E, Lk, N] = tut; V = (56 + n * 0.6) * SPEEDUP; gapMean = 5.6 - n * 0.08; minWin = 1.4; slack = 4;
+    [R, E, Lk, N] = tut; V = 108 + n * 1.2; gapMean = 3.3 - n * 0.05; minWin = 1.1; slack = 4;
   } else {
     R = 3 + (d > 0.22 ? 1 : 0) + (d > 0.62 ? 1 : 0);
     E = Math.min(R - 1, 1 + (d > 0.12 ? 1 : 0) + (d > 0.5 ? 1 : 0));
     Lk = Math.round(R - 1 + d * R * 1.3 + r());
     N = Math.round(7 + d * 12 + (boss ? 4 : 0) + r() * 2);
-    V = (62 + d * 38 + (boss ? 4 : 0)) * SPEEDUP;
-    gapMean = clamp(4.3 - d * 2.5, 1.7, 5);
-    minWin = clamp(1.25 - d * 0.7, 0.55, 1.3);
+    V = 122 + d * 42 + (boss ? 5 : 0);
+    gapMean = clamp(2.8 - d * 1.4, 1.3, 3);
+    minWin = clamp(1.05 - d * 0.5, 0.55, 1.1);
     slack = Math.max(1, Math.round(3 - d * 2.2));
   }
   let weather = n <= 15 ? null : WORLD_WEATHER[w](r, k);
   if (w === 5 && !weather) weather = 'night';
   const cows = (w === 3 && r() < 0.5) || (w === 5 && r() < 0.25) || (w === 0 && k > 40 && r() < 0.3) ? (d > 0.6 ? 2 : 1) : 0;
   const crossing = (w === 4 && r() < 0.5) || (w === 5 && r() < 0.25);
-  return { w, k, boss, d, R, E, Lk, N, V, gapMean, minWin, slack, weather, cows, crossing };
+  return { w, k, boss, d, R, E, Lk, N, V, gapMean, minWin, slack, weather, cows, crossing, hidden: n >= 25 };
 }
 
 function buildNet(P, r) {
@@ -79,7 +78,7 @@ function buildNet(P, r) {
       if (to < 0 || to >= P.R) continue;
       const dx = Math.abs(ys[to] - ys[from]) / TAN60;
       // switches on tunnel rows sit far enough from the mouth to leave thinking time (>=0.7 s after exit)
-      const xmin = entries.includes(from) ? Math.max(118, Math.round(MOUTH_X + 36 + 0.7 * P.V)) : 118, xmax = L.SX0 - dx - 34;
+      const xmin = entries.includes(from) ? Math.max(118, Math.round(MOUTH_X + 36 + 0.35 * P.V)) : 118, xmax = L.SX0 - dx - 34;
       if (xmax < xmin) continue;
       const x = Math.round(xmin + r() * (xmax - xmin));
       const cand = { from, to, x };
@@ -126,7 +125,7 @@ function fits(c, links, ys, L) {
 
 function schedule(P, lv, r) {
   const trains = [];
-  let t = 1.4;
+  let t = 0.6;
   const lastByEntry = {};
   const minSame = (LEN + 45) / P.V;
   const colorsNeeded = new Set(lv.stations.map(s => s.color));
@@ -189,7 +188,7 @@ function addExtras(P, lv, r, sol, track) {
       if (firstPass(track, x, net.ys[row], 0) === null) continue; // trains must use it
       const cars = []; let t = 0.5 + r() * 2;
       const endT = lv.trains[lv.trains.length - 1].t + 12;
-      while (t < endT) { cars.push(+t.toFixed(2)); t += 2.4 + r() * 3.6; }
+      while (t < endT) { cars.push(+t.toFixed(2)); t += 2.0 + r() * 3.0; }
       lv.crossing = { row, x, cars }; break;
     }
   }

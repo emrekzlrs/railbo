@@ -3,13 +3,14 @@ const KEY = 'railbo_save_v1';
 export const HEART_BASE = 5;
 export const heartMax = () => HEART_BASE + ((S && S.up && S.up.heartCap) || 0);
 export const heartMs = () => [15, 12, 10][(S && S.up && S.up.refill) || 0] * 60 * 1000;
-export const PRICES = { continue: [250, 500, 900], hearts: 400, taps3: 150, shield: 300, gold24: 2500 };
+export const PRICES = { continue: [250, 500, 900], hearts: 400, taps3: 150, moves5: [200, 350, 500], shield: 300, gold24: 2500 };
 export const DAILY = [
   { c: 50 }, { c: 75 }, { c: 100 }, { c: 150 }, { c: 200 }, { c: 250 }, { c: 300, gold12: true },
 ];
 
 const def = () => ({
   v: 1, coins: 300, hearts: HEART_BASE, heartAt: 0, infUntil: 0,
+  m3: {}, // finished match-3 stages: level -> stars
   stars: {}, best: 0, // best = highest completed level number
   skin: 'theme', skins: ['theme'], goldUntil: 0,
   noAds: false, starterBought: false, purchases: [],
@@ -118,7 +119,7 @@ export const UPGRADES = [
   { id: 'magnet', icon: 'coin', prices: [2000, 5000, 10000, 20000, 40000] }, // +10% coins per level
   { id: 'heartCap', icon: 'heart', prices: [4000, 12000] },                  // max hearts 5 -> 6 -> 7
   { id: 'refill', icon: 'clock', prices: [3000, 9000] },                     // heart refill 15 -> 12 -> 10 min
-  { id: 'far', icon: 'mascot1', prices: [6000, 15000, 35000] },               // upcoming trains visible 1/2/3
+  { id: 'far', icon: 'ic_binoc', prices: [6000, 15000, 35000] },               // upcoming trains visible 1/2/3
 ];
 export function upgradePrice(id) { const u = UPGRADES.find(x => x.id === id), l = S.up[id] || 0; return l < u.prices.length ? u.prices[l] : 0; }
 export function buyUpgrade(id) {
@@ -138,9 +139,9 @@ export const magnetMult = () => 1 + 0.1 * (S.up.magnet || 0);
 export const BOOSTS = [
   { id: 'slow', icon: 'clock', price: 200 },
   { id: 'taps', icon: 'lever', price: 150 },
-  { id: 'shield', icon: 'sparkle', price: 300 },
+  { id: 'shield', icon: 'ic_shield', price: 300 },
   { id: 'deice', icon: 'w_ice', price: 250, only: lv => !!(lv.frozen && lv.frozen.length) },
-  { id: 'binoc', icon: 'tunnel_ico', price: 300 },
+  { id: 'binoc', icon: 'ic_binoc', price: 300 },
 ];
 export const BINOC_LEVELS = 5;
 

@@ -2,14 +2,14 @@
 import { fillet, Path, TAN30, TAN60 } from './geom.js';
 
 export const W = 540, BT = 140, BB = 786;
-export const MOUTH_X = 24, START_X = -150;
+export const MOUTH_X = 64, START_X = MOUTH_X - 174; // tunnel mouth moved in so the tunnel is fully on screen
 export const R1 = 62, R2 = 50;
 export const LL = 64, LC = 42, GAP = 1.5, LEN = LL + GAP + LC; // train geometry (logical px)
 export const COLORS = ['red', 'blue', 'green', 'yellow', 'purple', 'orange'];
 export const COLOR_HEX = { red: '#e0392b', blue: '#2f6fd6', green: '#2ea14a', yellow: '#f2b51f', purple: '#8e44ad', orange: '#f07f16' };
 
 export function layout(R) {
-  const rowH = Math.min(163, (BB - BT) / R);
+  const rowH = Math.min(185, (BB - BT) / R); // few rows -> spread over the board
   const top = BT + ((BB - BT) - rowH * R) / 2;
   const ys = []; for (let r = 0; r < R; r++) ys.push(top + rowH * (r + 1) - 14);
   const SW = Math.min(150, rowH * 0.92 * 1.22);

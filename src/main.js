@@ -10,6 +10,8 @@ import { leagueSync, openChest } from './meta.js';
 import { isNative, adsInit, iapInit, notifInit, schedule, showInterstitial, showRewarded, buy, onPurchase, shareFile, priceOf, haptic as rawHaptic } from './native.js';
 import { PRODUCTS, INTERSTITIAL_FROM_LEVEL, INTERSTITIAL_EVERY, NO_AD_AFTER_PURCHASE_MS } from './config.js';
 import LEVELS from './data/levels.json';
+import STAGES from './data/match.json';
+import { MatchGame } from './match/match.js';
 
 const appEl = document.getElementById('app');
 function setRem() {
@@ -87,8 +89,10 @@ class App {
   startLevel(n, o = {}) {
     if (n > 300) return;
     if (n > S.best + 1 && !o.express) return;
+    if (!this.home && !this.game) this.showHome(); // never leave an empty screen behind a dialog
     if (!canPlay()) { this.heartsModal(); return; }
     const lv = LEVELS[n - 1];
+    if (STAGES[n] && !S.m3[n] && !o.express) { this.startMatch(n); return; }
     if (!o.boosts && n >= 6) { boostModal(this, lv, boosts => this.startLevel(n, { ...o, boosts })); return; }
     const bo = o.boosts || {};
     if (Object.values(bo).some(Boolean)) questAdd('boost');
@@ -96,7 +100,7 @@ class App {
     document.querySelectorAll('.scrim').forEach(e => e.remove());
     this.screens.forEach(s => { clearInterval(s._tb && s._tb._iv); s.remove(); }); this.screens = [];
     if (this.home) { clearInterval(this.home._tb._iv); this.home.remove(); this.home = null; }
-    const ld = loadingScreen(lv.world, false); appEl.appendChild(ld);
+    const { ld, minMs } = this.loader(lv);
     this.gameLayer = h('div', 'layer'); appEl.prepend(this.gameLayer);
     this.level = lv; this.contUsed = 0; this.adRevived = false;
     const g = new Game(this.gameLayer, lv, {
@@ -112,12 +116,65 @@ class App {
     const t0 = Date.now();
     g.start().then(async () => {
       g.setPaused(true);
-      await new Promise(r => setTimeout(r, Math.max(0, 1500 - (Date.now() - t0))));
-      ld.style.transition = 'opacity .3s'; ld.style.opacity = 0; setTimeout(() => ld.remove(), 300);
+      await new Promise(r => setTimeout(r, Math.max(0, minMs - (Date.now() - t0))));
+      ld.style.transition = 'opacity .2s'; ld.style.opacity = 0; setTimeout(() => ld.remove(), 200);
+      if (this.game !== g) return;
       this.intro(lv, () => { g.setPaused(false); sfx('horn', 0.6); });
     });
     S.stats.played++; save();
   }
+  // The fact screen shows when a new country starts and every 5th level; other levels open right away.
+  loader(lv) {
+    const full = this.factFor !== lv.world || lv.n % 5 === 0; this.factFor = lv.world;
+    let ld; if (full) ld = loadingScreen(lv.world, false); else { ld = h('div', 'screen'); ld.style.cssText = 'background:#2a1a0c;z-index:80'; }
+    appEl.appendChild(ld); return { ld, minMs: full ? 1700 : 200 };
+  }
+  // ---------- match-3 stage (comes before some levels) ----------
+  startMatch(n) {
+    const lv = LEVELS[n - 1], st = STAGES[n];
+    document.querySelectorAll('.scrim').forEach(e => e.remove());
+    this.screens.forEach(s => { clearInterval(s._tb && s._tb._iv); s.remove(); }); this.screens = [];
+    if (this.home) { clearInterval(this.home._tb._iv); this.home.remove(); this.home = null; }
+    this.mode = 'match'; this.level = lv; this.contUsed = 0; this.adRevived = false;
+    const { ld, minMs } = this.loader(lv), t0 = Date.now();
+    this.gameLayer = h('div', 'layer'); appEl.prepend(this.gameLayer);
+    const g = this.game = new MatchGame(this.gameLayer, st, lv.world, { onPause: () => this.pause(), onEnd: r => this.matchEnd(n, r) });
+    g.start().then(async () => {
+      await new Promise(r => setTimeout(r, Math.max(0, minMs - (Date.now() - t0))));
+      ld.style.transition = 'opacity .2s'; ld.style.opacity = 0; setTimeout(() => ld.remove(), 200);
+      if (this.game !== g) return;
+      const tips = []; const add = (key, title, text, ic) => { if (!S.seen[key]) tips.push({ key, title, text, ic }); };
+      add('m_tut', t('m_tut_t'), t('m_tut'), 'm_red'); if (n >= 4) add('m_tut2', t('m_tut2_t'), t('m_tut2'), 'm_gold');
+      if (st.crates.length) add('m_crate', t('m_crate_t'), t('m_crate'), 'm_crate'); if (st.ice.length) add('m_ice', t('m_ice_t'), t('m_ice'), 'w_snow');
+      this.tips(tips, () => { if (this.game === g) g.setPaused(false); });
+    });
+  }
+  matchEnd(n, r) {
+    const g = this.game; if (!g) return; g.setPaused(true);
+    if (r.win) {
+      const coins = 10 + r.stars * 5; S.m3[n] = r.stars; addCoins(coins); save(); sfx('win'); this.haptic('light');
+      modal(close => {
+        const p = panel('panel_win', 44, 40); p.appendChild(h('div', 'mtitle ot red', t('m_win'), `top:-${p._top - 1.6}rem;font-size:2.7rem`));
+        p.appendChild(h('div', 'row', [0, 1, 2].map(i => icon(i < r.stars ? 'star' : 'star_off', i === 1 ? 9 : 7)).join(''), 'justify-content:center;align-items:flex-end;gap:.4rem'));
+        p.appendChild(h('div', 'row', `${icon('coin', 4)}<b class="ot gold" style="font-size:2.8rem;margin-left:.8rem">+${coins}</b>`, 'justify-content:center;margin:1rem 0'));
+        p.appendChild(h('div', 'ot thin cream', t('m_win_sub'), 'text-align:center;font-size:1.9rem;margin-bottom:1.4rem'));
+        const w = h('div', '', '', 'text-align:center'); w.appendChild(button('green', t('cont'), () => { close(); this.dropGame(); this.startLevel(n); }, { w: 24 })); p.appendChild(w); return p;
+      });
+      return;
+    }
+    sfx('lose'); const price = PRICES.moves5[Math.min(this.contUsed, PRICES.moves5.length - 1)];
+    modal(close => {
+      const p = panel('panel_lose', 44, 46); p.appendChild(h('div', 'mtitle ot', t('m_lose'), `top:-${p._top - 1.6}rem;font-size:2.7rem;--oc:#3b3b3b`));
+      p.appendChild(h('div', '', icon('m_red', 9), 'text-align:center;margin-top:-.6rem')); p.appendChild(h('div', 'ot thin cream', t('m_lose_sub'), 'text-align:center;font-size:1.7rem;margin:.6rem 3rem 1.2rem'));
+      const b = h('div', '', '', 'display:flex;flex-direction:column;align-items:center;gap:1rem');
+      if (!this.adRevived) b.appendChild(button('green', t('m_plus'), async () => { const ok = await showRewarded(); if (ok) { this.adRevived = true; close(); g.addMoves(5); } else toast(t('ad_fail')); }, { w: 30, sub: t('watch_ad'), play: true }));
+      b.appendChild(button('yellow', t('m_plus'), () => { if (spend(price)) { sfx('coin'); this.contUsed++; close(); g.addMoves(5); } else toast(t('not_enough')); }, { w: 30, sub: t('coins_n', price), icon: 'coin' }));
+      b.appendChild(button('red', t('retry'), () => { close(); loseHeart(); this.dropGame(); this.startLevel(n); }, { w: 22, h: 4.8, size: 1.8 }));
+      const home = h('div', 'rbtn', '', `background-image:${bg('btn_home')};margin-top:.4rem`); home.onclick = () => { sfx('button'); close(); loseHeart(); this.dropGame(); this.showHome(); }; b.appendChild(home);
+      p.appendChild(b); return p;
+    });
+  }
+  dropGame() { if (this.game) { this.game.destroy(); this.game = null; } if (this.gameLayer) { this.gameLayer.remove(); this.gameLayer = null; } }
   intro(lv, done) {
     const shown = [];
     const add = (key, title, text, ic) => { if (!S.seen[key]) shown.push({ key, title, text, ic }); };
@@ -127,7 +184,11 @@ class App {
     if (lv.weather === 'night' || lv.world === 5) add('w_night', t('w_night'), t('w_night_d'), 'stamp5');
     if (lv.cows && lv.cows.length) add('cow', getLang() === 'tr' ? 'İNEK!' : 'COW!', t('cow_d'), 'cow0');
     if (lv.crossing) add('cross', getLang() === 'tr' ? 'HEMZEMİN GEÇİT' : 'LEVEL CROSSING', t('cross_d'), 'cross_closed');
-    if (lv.tips && lv.tips.length) add('tips', t('tip'), t('passenger_hurry'), 'bub_hurry');
+    if (lv.n >= 3 && lv.tips && lv.tips.length) add('tips', t('tip'), t('passenger_hurry'), 'bub_hurry');
+    if (previewCount(lv) === 0) add('hidden', t('hidden_title'), t('hidden_intro'), 'ic_binoc');
+    this.tips(shown, done);
+  }
+  tips(shown, done) {
     const next = () => {
       const it = shown.shift(); if (!it) { done(); return; }
       S.seen[it.key] = 1; save();
@@ -143,7 +204,7 @@ class App {
     next();
   }
   pause() {
-    if (!this.game) return;
+    if (!this.game || this.game.endSent || document.querySelector('.scrim')) return;
     this.game.setPaused(true);
     modal(close => {
       const p = panel('panel_win', 42, 40);

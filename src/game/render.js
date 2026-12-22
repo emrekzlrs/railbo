@@ -8,16 +8,37 @@ import { placeName } from '../i18n.js';
 export const H = 960;
 const TAN30 = Math.tan(Math.PI / 6);
 
+// Sprites are pre-scaled (and pre-shadowed) once into small bitmaps; drawing them is then cheap on phones.
+const cache = new Map(); let cacheScale = 1, direct = false;
+export function setSpriteScale(k) { if (k !== cacheScale) { cacheScale = k; cache.clear(); } if (cache.size > 260) cache.clear(); }
+export function sprite(key, w, h, shadow, offset) {
+  const id = key + '|' + w.toFixed(1) + '|' + h.toFixed(1) + '|' + (shadow || 0) + (offset ? 'o' : ''); let s = cache.get(id); if (s) return s;
+  const pad = shadow ? shadow + 6 : 1, cv = document.createElement('canvas'), k = cacheScale;
+  cv.width = Math.max(1, Math.ceil((w + pad * 2) * k)); cv.height = Math.max(1, Math.ceil((h + pad * 2) * k));
+  const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.scale(k, k);
+  if (shadow) { x.shadowColor = 'rgba(20,30,15,.38)'; x.shadowBlur = shadow; if (offset) { x.shadowOffsetX = 2; x.shadowOffsetY = 4; } }
+  x.drawImage(img(key), pad, pad, w, h); s = { cv, pad }; cache.set(id, s); return s;
+}
 export function drawImg(c, key, x, y, w, opt = {}) {
   const im = img(key); if (!im.complete || !im.naturalWidth) return;
   const m = meta(key); const h = opt.h || w * m.h / m.w;
-  c.save(); c.translate(x, y); if (opt.rot) c.rotate(opt.rot); if (opt.flip) c.scale(-1, 1);
+  c.save(); c.translate(x, y); if (opt.rot) c.rotate(opt.rot); if (opt.flip) c.scale(-1, 1); if (opt.zoom) c.scale(opt.zoom, opt.zoom);
   if (opt.alpha !== undefined) c.globalAlpha *= opt.alpha;
-  if (opt.shadow) { c.shadowColor = 'rgba(20,30,15,.38)'; c.shadowBlur = opt.shadow; c.shadowOffsetX = 2; c.shadowOffsetY = 4; }
   const ax = opt.ax ?? 0.5, ay = opt.ay ?? 0.5;
-  c.drawImage(im, -w * ax, -h * ay, w, h);
+  if (direct) {
+    if (opt.shadow) { c.shadowColor = 'rgba(20,30,15,.38)'; c.shadowBlur = opt.shadow; c.shadowOffsetX = 2; c.shadowOffsetY = 4; }
+    c.drawImage(im, -w * ax, -h * ay, w, h);
+  } else { const s = sprite(key, w, h, opt.shadow, !opt.rot && !opt.flip); c.drawImage(s.cv, -w * ax - s.pad, -h * ay - s.pad, s.cv.width / cacheScale, s.cv.height / cacheScale); }
   c.restore();
 }
+// soft round glow, drawn once per colour
+const glows = new Map();
+export function glow(c, x, y, rad, col, alpha = 1) {
+  let g = glows.get(col);
+  if (!g) { g = document.createElement('canvas'); g.width = g.height = 64; const q = g.getContext('2d'), r = q.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, col); r.addColorStop(.45, col + '99'); r.addColorStop(1, col + '00'); q.fillStyle = r; q.fillRect(0, 0, 64, 64); glows.set(col, g); }
+  const a = c.globalAlpha; c.globalAlpha = a * Math.max(0, Math.min(1, alpha)); c.drawImage(g, x - rad, y - rad, rad * 2, rad * 2); c.globalAlpha = a;
+}
+export function staticPass(fn) { direct = true; try { fn(); } finally { direct = false; } }
 
 export class Board {
   constructor(lv, sim, skin, gold) {
@@ -46,7 +67,8 @@ export class Board {
       'ust', 'alt', 'star', 'star_off', 'heart', 'heart_off', 'pause', 'ticket', 'ticket_gold', 'bub_tip', 'bub_hurry', 'face0', 'face5', 'fx_fog0', 'fx_fog1', 'fx_splash0', 'fx_splash1',
       'cow0', 'cow1', 'cross_open', 'cross_closed', 'car_red', 'car_blue', 'car_green', 'taxi', 'w_rain', 'w_fog', 'w_snow', 'stamp5', 'mascot1'];
     for (const s of this.lv.stations) ks.push(this.stationKey(s.color));
-    for (const c of ['red', 'blue', 'green', 'yellow', 'purple', 'orange']) ks.push(...this.trainKeys(c));
+    for (const s of this.lv.stations) ks.push(...this.trainKeys(s.color));
+    if (this.lv.weather === 'fog') ks.push(...this.trainKeys('grey'));
     for (const d of this.decor) ks.push(d.key);
     return [...new Set(ks)];
   }
@@ -69,38 +91,49 @@ export class Board {
   placeDecor() {
     const r = this.r, L = this.net.L, ys = this.net.ys, dec = this.world.decor, wid = this.world.id;
     const segs = this.trackSegments();
-    const samples = []; for (const s of segs) for (let i = 0; i < s.pts.length; i += 3) samples.push(s.pts[i]);
+    const samples = [];
+    for (const s of segs) for (let i = 1; i < s.pts.length; i++) { // points every ~10px along every track piece
+      const [ax, ay] = s.pts[i - 1], [bx, by] = s.pts[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 10));
+      for (let k = 0; k <= n; k++) samples.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]);
+    }
     const placed = [];
     // keep out: tunnels, levers, signals, stations, crossing, cows
-    for (const e of this.lv.entries) placed.push([MOUTH_X - 20, ys[e], 64]);
-    for (const s of this.net.sw) placed.push([s.lx, s.ly, 34]);
+    for (const e of this.lv.entries) { placed.push([MOUTH_X - 30, ys[e], 110]); placed.push([MOUTH_X + 30, ys[e] - 26, 40]); }
+    for (const s of this.net.sw) placed.push([s.lx, s.ly, 48]);
+    for (const st of this.lv.stations) placed.push([L.SX0 - 22, ys[st.row] - 46, 46]); // hurry bubble
     if (this.lv.crossing) placed.push([this.lv.crossing.x, ys[this.lv.crossing.row], 80]);
     const free = (x, y, rad) => {
-      if (x + rad * .45 > L.SX0 - 4 || x < -10 || y < BT - 30 || y > 800) return false;
+      if (x + rad * .45 > L.SX0 - 4 || x < -40 || y < -70 || y > 1040) return false;
       for (const [px, py] of samples) { const dx = px - x, dy = py - y; if (dx * dx + dy * dy < (rad * .5 + 16) ** 2) return false; }
       for (const [qx, qy, qr] of placed) { const dx = qx - x, dy = qy - y; if (dx * dx + dy * dy < ((rad + qr) * .5) ** 2) return false; }
       return true;
     };
     const items = [];
     // landmark: try a few spots
-    for (let k = 0; k < 400; k++) {
-      const x = 60 + r() * (L.SX0 - 120), y = BT + 40 + r() * 600;
-      if (free(x, y, 118)) { placed.push([x, y, 118]); items.push({ key: this.world.lm, x, y, w: 112, lm: true }); break; }
+    let best = null;
+    for (let k = 0; k < 600; k++) {
+      const x = 70 + r() * (L.SX0 - 140), y = 70 + r() * 780;
+      if (!free(x, y, 126)) continue;
+      let d = 1e9; for (const [px, py] of samples) d = Math.min(d, Math.hypot(px - x, py - y));
+      const sc = d - Math.abs(y - 463) * 0.15; // open space, not too far from the middle
+      if (!best || sc > best.sc) best = { x, y, sc };
     }
+    if (best) { placed.push([best.x, best.y, 126]); items.push({ key: this.world.lm, x: best.x, y: best.y, w: 112, lm: true }); }
     const pick = arr => arr[Math.floor(r() * arr.length)];
-    const plan = [['houses', 8, 50, 62], ['trees', 40, 30, 46], ['misc', 5, 34, 46]];
+    const plan = [['houses', 11, 50, 62], ['trees', 60, 30, 46], ['misc', 7, 34, 46]];
     for (const [kind, n, lo, hi] of plan) {
       const list = dec[kind]; if (!list || !list.length) continue;
       let cnt = 0;
       for (let k = 0; k < 4000 && cnt < n; k++) {
-        const w = lo + r() * (hi - lo), x = r() * L.SX0, y = BT - 20 + r() * 680;
+        const w = lo + r() * (hi - lo), x = -30 + r() * (L.SX0 + 30), y = -60 + r() * 1090;
         if (free(x, y, w)) { placed.push([x, y, w]); items.push({ key: `d_${wid}_${pick(list)}`, x, y, w }); cnt++; }
       }
     }
     items.sort((a, b) => a.y - b.y);
     return items;
   }
-  buildStatic(view) {
+  buildStatic(view) { setSpriteScale(view.scale); staticPass(() => this._buildStatic(view)); }
+  _buildStatic(view) {
     const { pw, ph, scale, ox, oy } = view;
     const cv = document.createElement('canvas'); cv.width = pw; cv.height = ph;
     const c = cv.getContext('2d');
@@ -130,7 +163,7 @@ export class Board {
     // crossing base drawn dynamically. decor
     for (const d of this.decor) drawImg(c, d.key, d.x, d.y, d.w, { shadow: 6 });
     // tunnels
-    const tm = meta(this.tunnelKey), TW = 128, TH = TW * tm.h / tm.w;
+    const tm = meta(this.tunnelKey), TW = Math.min(104, this.net.L.rowH * 0.92 * tm.w / tm.h), TH = TW * tm.h / tm.w;
     for (const e of this.lv.entries) {
       const y = this.net.ys[e];
       drawImg(c, this.tunnelKey, MOUTH_X - (tm.mx - 0.5) * TW, y - (tm.my - 0.5) * TH, TW, { shadow: 8 });
@@ -170,10 +203,10 @@ export class Board {
     this.drawTrains(c, now);
     this.drawCows(c, now);
     this.drawStationHints(c, now);
-    this.drawLevers(c, now);
-    this.drawSignals(c, now);
     this.drawFx(c, dt);
     this.drawWeather(c, now, dt);
+    this.drawLevers(c, now);   // controls stay visible above fog / night
+    this.drawSignals(c, now);
   }
   drawSwitchMarks(c, now) {
     const sim = this.sim;
@@ -214,46 +247,33 @@ export class Board {
     this.lv.entries.forEach((e, i) => {
       const y = this.net.ys[e];
       drawImg(c, sim.signals[i] ? 'sig_green' : 'sig_red', MOUTH_X + 30, y - 24, 15, { shadow: 3 });
-      // tunnel lamp: shows the color of the train coming through this tunnel before it comes out
-      const tr = sim.trains.find(t => t.entry === e && !t.arrived && t.path.at(t.s)[0] < MOUTH_X + 4);
-      const lx = MOUTH_X + 30, ly = y - 50; // on top of the signal post
-      c.beginPath(); c.arc(lx, ly, 12, 0, 7); c.fillStyle = "#2b1a0e"; c.fill();
-      c.lineWidth = 2; c.strokeStyle = '#d9a441'; c.stroke();
+      // tunnel mouth glows in the colour of the train coming through it (grey in fog)
+      const tr = sim.trains.find(t => t.entry === e && !t.arrived && t.path.at(t.s)[0] < MOUTH_X + 6);
       if (tr) {
-        const fog = this.lv.weather === 'fog', col = fog ? '#9a9a9a' : COLOR_HEX[tr.color];
-        const k = 0.75 + 0.25 * Math.sin(now * 14);
-        const g = c.createRadialGradient(lx, ly, 0, lx, ly, 32);
-        g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)');
-        c.globalAlpha = 0.55 * k; c.fillStyle = g; c.beginPath(); c.arc(lx, ly, 32, 0, 7); c.fill(); c.globalAlpha = 1;
-        c.beginPath(); c.arc(lx, ly, 8.5, 0, 7); c.fillStyle = col; c.fill();
-        if (fog) { c.save(); c.fillStyle = '#fff'; c.font = '900 9px "Fira Sans"'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', lx, ly + .5); c.restore(); }
-      } else { c.beginPath(); c.arc(lx, ly, 8.5, 0, 7); c.fillStyle = '#4a3a2c'; c.fill(); }
+        const hx = tr.path.at(tr.s)[0], k = Math.max(0, Math.min(1, (hx - START_X) / (MOUTH_X - START_X)));
+        const col = this.lv.weather === 'fog' ? '#c9ccd1' : COLOR_HEX[tr.color];
+        const fl = 0.85 + 0.15 * Math.sin(now * 12), gx = MOUTH_X - 4;
+        glow(c, gx, y, 34 + 18 * k, col, (0.45 + 0.55 * k) * fl);
+      }
     });
   }
   sigPos(i) { const y = this.net.ys[this.lv.entries[i]]; return [MOUTH_X + 30, y - 24]; }
   drawTrains(c, now) {
     const sim = this.sim;
     c.save(); c.beginPath(); c.rect(MOUTH_X - 1, -200, 900, 1400); c.clip();
-    const fogX = this.lv.weather === 'fog' ? 170 : -999;
+    const fogX = this.lv.weather === 'fog' ? MOUTH_X + 150 : -999;
     for (const tr of sim.trains) {
       let alpha = 1;
-      if (tr.arrived) alpha = Math.max(0, 1 - (sim.t - tr.arrivedAt) / 0.75);
-      const [kl, kc] = this.trainKeys(tr.color);
+      if (tr.arrived) alpha = Math.max(0, 1 - (sim.t - tr.arrivedAt) / 0.5);
       const p = tr.path, s = tr.s;
+      const [kl, kc] = this.trainKeys(p.at(s)[0] < fogX ? 'grey' : tr.color); // inside the fog: grey until it comes out
       // headlight glow
       const hp = p.at(s), hb = p.at(s - 4);
       const dx = hp[0] - hb[0], dy = hp[1] - hb[1], dl = Math.hypot(dx, dy) || 1;
       const hx = hp[0] + dx / dl * 9, hy = hp[1] + dy / dl * 9;
       const night = this.world.tint === 'night';
-      const gr = c.createRadialGradient(hx, hy, 0, hx, hy, night ? 46 : 22);
-      gr.addColorStop(0, `rgba(255,240,180,${(night ? .6 : .35) * alpha})`); gr.addColorStop(1, 'rgba(255,230,150,0)');
-      c.fillStyle = gr; c.beginPath(); c.arc(hx, hy, night ? 46 : 22, 0, 7); c.fill();
-      if (this.gold) { // Altın Tren: golden glow along the train
-        const g = p.at(s - LEN / 2);
-        const gg = c.createRadialGradient(g[0], g[1], 0, g[0], g[1], 70);
-        gg.addColorStop(0, `rgba(255,214,74,${.55 * alpha})`); gg.addColorStop(1, 'rgba(255,214,74,0)');
-        c.fillStyle = gg; c.beginPath(); c.arc(g[0], g[1], 70, 0, 7); c.fill();
-      }
+      glow(c, hx, hy, night ? 46 : 22, '#fff0b4', (night ? .6 : .4) * alpha);
+      if (this.gold) { const g = p.at(s - LEN / 2); glow(c, g[0], g[1], 70, '#ffd64a', .55 * alpha); } // Altın Tren
       const cars = [[kc, s - LL - GAP - LC / 2, LC, LC + 3], [kl, s - LL / 2, LL, LL + 4]];
       for (const [k, sc, L, wdraw] of cars) {
         const fa = p.at(sc + L * .34), ba = p.at(sc - L * .34);
@@ -261,14 +281,6 @@ export class Board {
         const m = meta(k), hh = 17;
         drawImg(c, k, cx, cy, wdraw, { h: hh, rot: ang, alpha, shadow: 4 });
       }
-      // destination tag
-      const tg = p.at(s - LL * 0.55);
-      const hidden = hp[0] < fogX;
-      c.globalAlpha = alpha;
-      c.beginPath(); c.arc(tg[0], tg[1], 7, 0, 7); c.fillStyle = '#fff'; c.fill();
-      c.beginPath(); c.arc(tg[0], tg[1], 5.2, 0, 7); c.fillStyle = hidden ? '#8a8a8a' : COLOR_HEX[tr.color]; c.fill();
-      if (hidden) { c.fillStyle = '#fff'; c.font = '900 8px "Fira Sans"'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', tg[0], tg[1] + .5); c.textAlign = 'left'; }
-      c.globalAlpha = 1;
     }
     c.restore();
   }
@@ -294,7 +306,6 @@ export class Board {
       const a = Math.min(1, (k.y - (y - 78)) / 14, (y + 78 - k.y) / 14);
       drawImg(c, keys[k.i % 4], x.x - 8, k.y, 17, { rot: Math.PI, alpha: Math.max(0, a), shadow: 3 });
     }
-    if (x.closed) { const left = Math.max(0, 7 - (this.sim.t - x.closedAt)); c.fillStyle = '#fff'; c.font = '900 11px "Fira Sans"'; c.textAlign = 'center'; c.fillText(Math.ceil(left) + '', x.x + 34, y - 30); c.textAlign = 'left'; }
   }
   drawStationHints(c, now) {
     const sim = this.sim, L = this.net.L;
@@ -318,16 +329,16 @@ export class Board {
         drawImg(c, 'coin', f.x, f.y - k * 40, 24, { alpha: a });
         if (f.text) { txt(c, f.text, f.x + 18, f.y - k * 40 + 5, 15, '#ffd84a', '#4a2a14', 4, a, 'left'); }
       } else if (f.kind === 'spark') {
-        if (k > .7) continue; drawImg(c, 'sparkle', f.x, f.y, 40 + k * 60, { alpha: 1 - k / .7 });
+        if (k > .7) continue; drawImg(c, 'sparkle', f.x, f.y, 80, { zoom: (40 + k * 60) / 80, alpha: 1 - k / .7 });
       } else if (f.kind === 'wrong') {
         if (k > 1.2) continue; drawImg(c, 'warn', f.x, f.y - k * 16, 30, { alpha: Math.min(1, (1.2 - k) * 3) });
       } else if (f.kind === 'boom') {
         if (k > 2.5) continue; const s = Math.min(1, k * 4);
-        drawImg(c, 'boom', f.x, f.y, 70 + 70 * s, { alpha: k < 1.6 ? 1 : 1 - (k - 1.6) / .9 });
+        drawImg(c, 'boom', f.x, f.y, 140, { zoom: (1 + s) / 2, alpha: k < 1.6 ? 1 : 1 - (k - 1.6) / .9 });
       } else if (f.kind === 'smoke') {
-        if (k > 1.4) continue; drawImg(c, f.k || 'smoke0', f.x + k * 10, f.y - k * 30, 24 + k * 30, { alpha: 0.7 * (1 - k / 1.4) });
+        if (k > 1.4) continue; drawImg(c, f.k || 'smoke0', f.x + k * 10, f.y - k * 30, 60, { zoom: (24 + k * 30) / 60, alpha: 0.7 * (1 - k / 1.4) });
       } else if (f.kind === 'splash') {
-        if (k > .5) continue; drawImg(c, k < .25 ? 'fx_splash0' : 'fx_splash1', f.x, f.y, 16 + k * 10, { alpha: .8 * (1 - k / .5) });
+        if (k > .5) continue; drawImg(c, k < .25 ? 'fx_splash0' : 'fx_splash1', f.x, f.y, 20, { zoom: (16 + k * 10) / 20, alpha: .8 * (1 - k / .5) });
       } else if (f.kind === 'ring') {
         if (k > .4) continue; c.beginPath(); c.arc(f.x, f.y, 14 + k * 50, 0, 7); c.strokeStyle = `rgba(255,255,255,${1 - k / .4})`; c.lineWidth = 3; c.stroke();
       }
@@ -340,11 +351,12 @@ export class Board {
     const X0 = -view.ox / view.scale, Y0 = -view.oy / view.scale, X1 = X0 + view.pw / view.scale, Y1 = Y0 + view.ph / view.scale;
     if (w === 'rain') {
       c.fillStyle = 'rgba(30,45,75,.16)'; c.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
-      c.lineWidth = 1.1;
+      c.lineWidth = 1.1; c.strokeStyle = 'rgba(215,228,255,.32)'; c.beginPath();
       for (const d of this.drops) {
         d[1] += 620 * dt; d[0] += 170 * dt; if (d[1] > Y1) { d[1] = Y0 - 20; d[0] = X0 + Math.random() * (X1 - X0 + 60) - 60; }
-        c.strokeStyle = `rgba(215,228,255,${d[3]})`; c.beginPath(); c.moveTo(d[0], d[1]); c.lineTo(d[0] + d[2] * .28, d[1] + d[2]); c.stroke();
+        c.moveTo(d[0], d[1]); c.lineTo(d[0] + d[2] * .28, d[1] + d[2]);
       }
+      c.stroke();
       if (Math.random() < dt * 7) this.addFx('splash', 20 + Math.random() * (this.net.L.SX0 - 20), BT + Math.random() * 640);
     } else if (w === 'snow' || this.world.id === 'ch') {
       c.fillStyle = 'rgba(255,255,255,.85)';
@@ -354,18 +366,21 @@ export class Board {
         c.beginPath(); c.arc(f[0], f[1], f[2], 0, 7); c.fill();
       }
     } else if (w === 'fog') {
-      const g = c.createLinearGradient(0, 0, 230, 0); g.addColorStop(0, 'rgba(235,240,245,.78)'); g.addColorStop(1, 'rgba(235,240,245,0)');
-      c.fillStyle = g; c.fillRect(X0, Y0, 230 - X0, Y1 - Y0);
-      for (const f of this.fogs) { const x = f[0] + Math.sin(now * .25 + f[3] * 6) * 30; drawImg(c, f[3] > .5 ? 'fx_fog0' : 'fx_fog1', x + 60, f[1], f[2], { alpha: .75 }); }
+      // soft drifting mist over the tunnel side of the board
+      const FX = MOUTH_X + 190;
+      const g = c.createLinearGradient(X0, 0, FX, 0); g.addColorStop(0, 'rgba(236,240,244,.82)'); g.addColorStop(.62, 'rgba(236,240,244,.45)'); g.addColorStop(1, 'rgba(236,240,244,0)');
+      c.fillStyle = g; c.fillRect(X0, Y0, FX - X0, Y1 - Y0);
+      for (const f of this.fogs) {
+        const x = MOUTH_X + 40 + f[0] * .5 + Math.sin(now * .22 + f[3] * 6) * 26, y = f[1] + Math.cos(now * .17 + f[3] * 4) * 10, rad = f[2] * .8;
+        glow(c, x, y, rad, '#f4f6f9', .45);
+      }
     }
     if (this.world.tint === 'night' || w === 'night') {
       c.fillStyle = 'rgba(10,16,48,.38)'; c.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
       c.globalCompositeOperation = 'lighter';
       for (const tr of this.sim.trains) {
         const p = tr.path.at(tr.s), q = tr.path.at(tr.s - 4); const dx = p[0] - q[0], dy = p[1] - q[1], l = Math.hypot(dx, dy) || 1;
-        const hx = p[0] + dx / l * 30, hy = p[1] + dy / l * 30;
-        const g = c.createRadialGradient(hx, hy, 0, hx, hy, 44); g.addColorStop(0, 'rgba(255,220,140,.28)'); g.addColorStop(1, 'rgba(255,220,140,0)');
-        c.fillStyle = g; c.beginPath(); c.arc(hx, hy, 44, 0, 7); c.fill();
+        glow(c, p[0] + dx / l * 30, p[1] + dy / l * 30, 44, '#ffdc8c', .3);
       }
       c.globalCompositeOperation = 'source-over';
     }

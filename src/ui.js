@@ -7,6 +7,7 @@ import { S, save, heartMsLeft, infinite, goldActive, PRICES, spend, addCoins, da
 import { WORLDS, SKINS, FACTS } from './worlds.js';
 import { ACH, achPending, claimAch, standings, TIERS, openChest } from './meta.js';
 import { PRODUCTS, VERSION, PRIVACY_URL } from './config.js';
+import STAGES from './data/match.json';
 import { buy, priceOf, restore, showRewarded, openUrl } from './native.js';
 
 export const $ = (sel, r = document) => r.querySelector(sel);
@@ -106,7 +107,7 @@ export function buildHome(app) {
     const pi = Math.round(Math.max(0, Math.min(49, 49 - (y - TOP) / STEP))); const [px] = pos(pi);
     if (Math.abs(px - x) < 9) continue;
     const id = all[Math.floor(r() * all.length)], sz = 5 + r() * 3.5;
-    const e = h('div', 'deco'); e.style.cssText = `left:${x}rem;top:${y}rem;width:${sz}rem;height:${sz}rem;background-image:${bg(`d_${W.id}_${id}`)}`;
+    const e = h('div', 'deco'); e.style.cssText = `left:${x}rem;top:${y}rem;width:${sz}rem;height:${sz}rem;background:${bg(`d_${W.id}_${id}`)} center/contain no-repeat, radial-gradient(closest-side,rgba(20,30,15,.38),transparent) 50% 105%/100% 34% no-repeat`;
     inner.appendChild(e);
   }
   // landmark near the top and world tunnel near the bottom
@@ -122,6 +123,7 @@ export function buildHome(app) {
     if (boss && unlocked) nd.innerHTML += `<span class="crown">★ ${getLang() === 'tr' ? 'PATRON' : 'BOSS'}</span>`;
     if (unlocked && !isCur && st) nd.innerHTML += `<div class="stars">${[0, 1, 2].map(k => `<i style="background-image:${bg(k < st ? 'star' : 'star_off')}"></i>`).join('')}</div>`;
     if (unlocked) nd.onclick = () => { sfx('button'); app.startLevel(n); };
+    if (STAGES[n] && !S.m3[n]) nd.innerHTML += `<i class="icon" style="position:absolute;right:-1.6rem;top:-1.2rem;width:4rem;height:4rem;background-image:${bg('m_red')}"></i>`;
     if (isCur) { nd.classList.add('pulse'); nd._cur = true; }
     inner.appendChild(nd);
     if (isCur) {
@@ -152,18 +154,18 @@ export function buildHome(app) {
   side('daily', `<i style="background-image:${bg('coin')}"></i>`, t('daily'), `left:1rem;top:${T0}`, () => app.dailyModal(), dailyAvailable() ? '!' : '');
   side('pass', `<i style="background-image:${bg('ps_pticket')};width:4.8rem"></i>`, getLang() === 'tr' ? 'BİLET' : 'PASS', `left:1rem;top:calc(${T0} + 9rem)`, () => app.openPass(), passClaimable() ? '!' : '');
   side('passport', `<i style="background-image:${bg('passport')}"></i>`, t('passport'), `left:1rem;top:calc(${T0} + 18rem)`, () => app.openPassport());
-  side('quests', `<i style="background-image:${bg('check')}"></i>`, t('quests'), `left:1rem;top:calc(${T0} + 27rem)`, () => app.questsModal(), questsReady() || '');
+  side('quests', `<i style="background-image:${bg('ic_quests')}"></i>`, t('quests'), `left:1rem;top:calc(${T0} + 27rem)`, () => app.questsModal(), questsReady() || '');
   const gs = side('gold', `<i style="background-image:${bg('t_gold_l')};width:5rem;height:2rem"></i>`, goldActive() ? `<span class="timer gt">${fmtTime(S.goldUntil - Date.now())}</span>` : (getLang() === 'tr' ? 'ALTIN TREN' : 'GOLD TRAIN'), `right:1rem;top:${T0}`, () => app.goldModal());
   if (goldActive()) { const iv = setInterval(() => { const e = gs.querySelector('.gt'); if (!e || !goldActive()) return clearInterval(iv); e.textContent = fmtTime(S.goldUntil - Date.now()); }, 1000); }
   if (!S.starterBought) side('starter', `<i style="background-image:${bg('t_tr_l')};width:5rem;height:2rem"></i>`, getLang() === 'tr' ? 'PAKET' : 'OFFER', `right:1rem;top:calc(${T0} + 9rem)`, () => app.openShop(), '%');
   side('league', `<i style="background-image:${bg('lg_' + TIERS[S.league.tier])}"></i>`, t('league'), `right:1rem;top:calc(${T0} + ${S.starterBought ? 9 : 18}rem)`, () => app.openLeague());
-  if (S.best >= EXPRESS_FROM) side('express', `<i style="background-image:${bg('t_bullet_red_l')};width:5rem;height:2rem"></i>`, expressOpen() ? t('express') : `<span style="opacity:.75">${t('express')}</span>`, `right:1rem;top:calc(${T0} + ${S.starterBought ? 18 : 27}rem)`, () => app.expressModal(), expressOpen() && (S.express.done || []).length < EXPRESS_N ? '!' : '');
+  if (S.best >= EXPRESS_FROM) side('express', `<i style="background-image:${bg('ic_express')};width:4.6rem;height:4.6rem"></i>`, expressOpen() ? t('express') : `<span style="opacity:.75">${t('express')}</span>`, `right:1rem;top:calc(${T0} + ${S.starterBought ? 18 : 27}rem)`, () => app.expressModal(), expressOpen() && (S.express.done || []).length < EXPRESS_N ? '!' : '');
   // nav
   const nav = h('div', 'nav');
   const item = (lbl, inner, onClick, badge) => { const it = h('div', 'it', `<div class="ic" style="background-image:${bg('lvl_open')}">${inner}${badge ? `<span class="badge">${badge}</span>` : ''}</div><span class="ot thin">${lbl}</span>`); it.onclick = () => { sfx('button'); onClick(); }; return it; };
   nav.appendChild(item(t('shop'), `<i style="background-image:${bg('coin')}"></i>`, () => app.openShop()));
   const canUp = UPGRADES.some(u => { const pr = upgradePrice(u.id); return pr && S.coins >= pr; });
-  nav.appendChild(item(t('workshop'), `<i style="background-image:${bg('lever')}"></i>`, () => app.openWorkshop(), canUp ? '!' : ''));
+  nav.appendChild(item(t('workshop'), `<i style="background-image:${bg('ic_tools')}"></i>`, () => app.openWorkshop(), canUp ? '!' : ''));
   const nextN = Math.min(300, S.best + 1);
   const play = button('green', t('play'), () => app.startLevel(nextN), { w: 17, h: 7, size: 3, sub: t('levelN', nextN) });
   play.classList.add('pulse'); nav.appendChild(play);
@@ -472,7 +474,7 @@ export function peekModal(app, done) {
     const fin = ok => { close(); done(ok); };
     const p = panel('panel_win', 44, 34);
     p.appendChild(h('div', 'mtitle ot red', t('b_binoc'), `top:-${p._top - 1.4}rem`));
-    p.appendChild(h('div', '', icon('tunnel_ico', 8), 'text-align:center'));
+    p.appendChild(h('div', '', icon('ic_binoc', 9), 'text-align:center'));
     p.appendChild(h('div', 'ot thin cream', `${t('hidden_trains')}<br><small style="font-size:1.4rem">${t('hidden_sub')}</small>`, 'text-align:center;font-size:1.8rem;margin:.6rem 2rem 1.2rem'));
     const b = h('div', '', '', 'display:flex;flex-direction:column;align-items:center;gap:1rem');
     if (S.ads.binocDay !== today()) b.appendChild(button('green', t('binoc_ad'), async () => { const ok = await showRewarded(); if (!ok) { toast(t('ad_fail')); return; } S.ads.binocDay = today(); S.binoc += BINOC_LEVELS; save(); fin(true); }, { w: 28, sub: t('binoc_ad_sub'), play: true }));
@@ -529,7 +531,7 @@ export function expressModal(app) {
     const p = panel('panel_win', 48, 50);
     p.appendChild(h('div', 'mtitle ot red', t('express_title'), `top:-${p._top - 1.4}rem;font-size:2.4rem`));
     p.appendChild(closeBtn(close, `right:-.6rem;top:-${p._top - 1}rem`));
-    p.appendChild(h('div', '', icon('t_bullet_red_l', 22, 'height:5rem'), 'text-align:center'));
+    p.appendChild(h('div', '', icon('ic_express', 10), 'text-align:center'));
     p.appendChild(h('div', 'ot thin cream', t('express_sub'), 'text-align:center;font-size:1.5rem;margin:.4rem 2rem .8rem'));
     const open = expressOpen();
     const tm = h('div', 'ot thin gold', '', 'text-align:center;font-size:1.5rem;margin-bottom:1rem'); p.appendChild(tm);

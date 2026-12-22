@@ -2,7 +2,7 @@
 import { Net, LL, LC, GAP, LEN, MOUTH_X } from './net.js';
 
 export const DT = 1 / 60;
-const ACC = 130, CAR_V = 95, CROSS_AUTO_OPEN = 7;
+const ACC = 260, CAR_V = 125, GONE = 0.5;
 
 export class Sim {
   constructor(lv, opts = {}) {
@@ -10,7 +10,7 @@ export class Sim {
     this.t = 0; this.events = [];
     this.rain = lv.weather === 'rain';
     this.V = lv.V * (this.rain ? 1.15 : 1);
-    this.BRAKE = this.rain ? 95 : 140;
+    this.BRAKE = this.rain ? 190 : 300;
     this.swState = lv.links.map((_, i) => (lv.init && lv.init[i]) ? 1 : 0);
     this.ice = lv.links.map((_, i) => !!(lv.frozen && lv.frozen.includes(i)));
     this.tapsLeft = lv.taps;
@@ -56,7 +56,7 @@ export class Sim {
     for (const tr of this.trains) this.moveTrain(tr, dt);
     this.updateCows(dt); this.updateCross(dt);
     // remove finished trains
-    this.trains = this.trains.filter(tr => !(tr.arrived && this.t - tr.arrivedAt > 0.75));
+    this.trains = this.trains.filter(tr => !(tr.arrived && this.t - tr.arrivedAt > GONE));
     if (!this.noCollide && this.invuln <= 0) this.collide();
     if (!this.done && this.resolved >= this.total && this.trains.length === 0) {
       this.done = true; this.win = this.wrong < 3; this.emit(this.win ? 'win' : 'fail', { reason: 'wrong' });

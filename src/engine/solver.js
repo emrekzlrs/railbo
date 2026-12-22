@@ -69,7 +69,7 @@ function switchPlan(lv, chosen, minWin) {
         plan.push({ id, at: winStart + Math.min(0.25, win * 0.3), state: e.state });
         cur = e.state;
       }
-      lastClear = Math.max(lastClear, e.tClear);
+      lastClear = Math.max(lastClear, e.tHead + 0.05); // a train keeps its route once its nose is on the switch
     }
   }
   return { taps, plan };

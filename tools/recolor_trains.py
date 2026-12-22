@@ -4,7 +4,7 @@ from PIL import Image
 from recolor import recolor
 A="/home/claude/railbo-app/public/a/"
 BASES=['tr','it','jp','ch','metro','night','service','freight','steam','bullet','gold']
-COLS=['red','blue','green','yellow','purple','orange']
+COLS=['red','blue','green','yellow','purple','orange','grey']  # grey = hidden in fog
 man=json.load(open(A+"manifest.json"))
 for b in BASES:
     for p in 'lc':
@@ -17,5 +17,8 @@ for b in BASES:
                 o=np.asarray(im).copy(); o[lit]=(a[lit]*255).astype(np.uint8); im=Image.fromarray(o,'RGBA')
             k=f"t_{b}_{c}_{p}"; im.save(A+k+".webp","WEBP",quality=86,method=4)
             man[k]=dict(man[f"t_{b}_{p}"])
+# classic skin in grey (t_grey_*) made from the red classic train
+for p in 'lc':
+    recolor(Image.open(A+f"t_red_{p}.webp").convert('RGBA'),'grey').save(A+f"t_grey_{p}.webp","WEBP",quality=86,method=4); man[f"t_grey_{p}"]=dict(man[f"t_red_{p}"])
 json.dump(man,open(A+"manifest.json","w"),indent=0)
 print(len(man))

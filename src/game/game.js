@@ -33,13 +33,12 @@ export class Game {
     this.streak = 0; this.bestStreak = 0; this.combo15 = 0; this.comboFx = 0; this.crashes = 0;
   }
   get comboMult() { return this.bestStreak >= 10 ? 2 : this.bestStreak >= 7 ? 1.5 : this.bestStreak >= 4 ? 1.2 : 1; }
-  setPreview(n) { this.preview = n; }
+  setPreview(n) { this.preview = n; this.drawn = false; }
   async start() {
     await preload(this.board.allKeys());
     this.resize();
     this.running = true; this.paused = false; this.last = performance.now();
     requestAnimationFrame(this.frame);
-    this.rec.start(this.canvas);
   }
   destroy() {
     this.running = false; window.removeEventListener('resize', this.resize);
@@ -52,7 +51,7 @@ export class Game {
     document.body.appendChild(d); const cs = getComputedStyle(d); const r = [parseFloat(cs.paddingTop) || 0, parseFloat(cs.paddingBottom) || 0]; d.remove(); return r;
   }
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const vw = this.root.clientWidth || window.innerWidth, vh = this.root.clientHeight || window.innerHeight;
     const pw = Math.round(vw * dpr), ph = Math.round(vh * dpr);
     this.canvas.width = pw; this.canvas.height = ph; this.canvas.style.width = vw + 'px'; this.canvas.style.height = vh + 'px';
@@ -61,12 +60,14 @@ export class Game {
     const [st, sb] = this.safeInsets();
     this.view = { pw, ph, scale, ox: (pw - 540 * scale) / 2, oy: (ph - 960 * scale) / 2, Ws, Hs, hx: (Ws - 540) / 2, top: st * dpr / scale, bot: sb * dpr / scale, dpr };
     // if screen is much taller, keep board under the HUD
-    this.board.buildStatic(this.view);
+    this.board.buildStatic(this.view); this.hudCv = null; this.drawn = false;
   }
   frame(ts) {
     if (!this.running) return;
     requestAnimationFrame(this.frame);
     let dt = Math.min(0.1, (ts - this.last) / 1000); this.last = ts;
+    if (this.paused && this.drawn) return; // nothing moves while a dialog is open
+    this.drawn = true;
     if (!this.paused) {
       this.acc += dt * (this.slow && this.sim.t < 10 ? 0.5 : 1);
       while (this.acc >= DT) { this.sim.step(DT); this.acc -= DT; }
@@ -76,6 +77,7 @@ export class Game {
     this.board.hint = this.hintSwitch();
     this.board.draw(this.ctx, this.now, dt);
     this.drawHud(dt);
+    if (!this.rec.r && this.sim.queue.length <= 1) this.rec.start(this.canvas);
     this.rec.capture(this.canvas);
   }
   hintSwitch() {
@@ -128,7 +130,7 @@ export class Game {
     sim.events.length = 0;
   }
   revive() { this.sim.revive(); this.endSent = false; this.setPaused(false); }
-  addTaps(n) { this.sim.tapsLeft += n; }
+  addTaps(n) { this.sim.tapsLeft += n; this.drawn = false; }
   // ---------- input ----------
   toLogical(ev) {
     const r = this.canvas.getBoundingClientRect(), v = this.view;
@@ -154,8 +156,22 @@ export class Game {
     if (best) best(); else this.board.addFx('ring', p.bx, p.by);
   }
   // ---------- HUD ----------
+  // The two wooden panels are painted into a bitmap and only repainted when something on them changes.
   drawHud(dt) {
-    const c = this.ctx, v = this.view, sim = this.sim, lv = this.lv;
+    const c = this.ctx, v = this.view, sim = this.sim, q0 = sim.queue[0];
+    const sig = [sim.delivered, sim.wrong, sim.tapsLeft, sim.queue.length, q0 ? q0.i + ':' + Math.max(0, Math.ceil(q0.t - sim.t)) : '', this.preview].join('|');
+    if (!this.hudCv || this.hudSig !== sig) {
+      if (!this.hudCv) { this.hudCv = document.createElement('canvas'); this.hudCv.width = v.pw; this.hudCv.height = v.ph; }
+      const q = this.hudCv.getContext('2d'); q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, v.pw, v.ph); this.paintPanels(q); this.hudSig = sig;
+    }
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    const topH = Math.round((v.top + 140) * v.scale), botY = Math.floor((v.Hs - v.bot - 184) * v.scale);
+    c.drawImage(this.hudCv, 0, 0, v.pw, topH, 0, 0, v.pw, topH); c.drawImage(this.hudCv, 0, botY, v.pw, v.ph - botY, 0, botY, v.pw, v.ph - botY);
+    c.setTransform(v.scale, 0, 0, v.scale, v.hx * v.scale, 0);
+    this.drawOverlay(c, dt);
+  }
+  paintPanels(c) {
+    const v = this.view, sim = this.sim, lv = this.lv;
     c.setTransform(v.scale, 0, 0, v.scale, v.hx * v.scale, 0);
     // top bar
     const TBW = 548, k = TBW / 2308, top = v.top + 2;
@@ -170,20 +186,11 @@ export class Game {
     rr(c, g0[0] + 3, g0[1] + 3, Math.max(0.001, (g1[0] - g0[0] - 6) * frac), g1[1] - g0[1] - 6, (g1[1] - g0[1] - 6) / 2); c.fillStyle = '#5cc04a'; if (frac > 0) c.fill();
     txt(c, t('deliver', sim.delivered, sim.total), (g0[0] + g1[0]) / 2, g1[1] - 6, 12, '#fff', '#2a1608', 4);
     for (let i = 0; i < 3; i++) drawImg(c, i < 3 - sim.wrong ? 'heart' : 'heart_off', g0[0] + 18 + i * 26, g0[1] - 16, 24);
-    // weather pill
-    if (this.now < this.pillUntil && lv.weather) {
-      const a = Math.min(1, (this.pillUntil - this.now) * 2), y = top + 132;
-      c.globalAlpha = a; rr(c, 14, y, 320, 40, 20); c.fillStyle = 'rgba(22,36,58,.9)'; c.fill(); c.strokeStyle = '#d9a75a'; c.lineWidth = 2; c.stroke();
-      drawImg(c, lv.weather === 'night' ? 'stamp5' : 'w_' + lv.weather, 34, y + 20, 42);
-      txt(c, t('w_' + lv.weather), 62, y + 17, 13, '#9fd2ff', null, 0, 1, 'left');
-      txt(c, t('w_' + lv.weather + '_d'), 62, y + 33, 10.5, '#fff', null, 0, 1, 'left', 800);
-      c.globalAlpha = 1;
-    }
     // bottom panel
     const BW = 548, BH = BW * 734 / 2270, BY = v.Hs - v.bot - BH + 4, kb = BW / 2270;
     const bp = (px, py) => [270 - BW / 2 + px * kb, BY + py * kb];
     drawImg(c, 'alt', 270, BY + BH / 2, BW, { shadow: 6 });
-    const hh = bp(1080, 85); txt(c, t('next_trains'), hh[0], hh[1] + 5, 13, '#ffe9a8', '#1d2a2a', 4);
+    const hh = bp(1135, 85); txt(c, t('next_trains'), hh[0], hh[1] + 5, 13, '#ffe9a8', '#1d2a2a', 4);
     const slots = [bp(305, 395), bp(690, 395), bp(1078, 395), bp(1465, 395)];
     const up = sim.queue.slice(0, 4);
     const fog = lv.weather === 'fog';
@@ -198,10 +205,8 @@ export class Game {
       drawImg(c, i === 0 ? 'ticket_gold' : 'ticket', sx, sy, i === 0 ? 66 : 60, { shadow: 3 });
       rr(c, sx - 22, sy - 44, 20, 17, 5); c.fillStyle = '#4a2a14'; c.fill();
       txt(c, String.fromCharCode(65 + lv.entries.indexOf(q.entry)), sx - 12, sy - 31, 12, '#fff', null);
-      const lk = this.board.trainKeys(q.color)[0];
-      drawImg(c, lk, sx - 2, sy - 6, 40, { flip: true, h: 11 });
-      c.beginPath(); c.arc(sx + 20, sy - 7, 6.5, 0, 7); c.fillStyle = '#fff'; c.fill();
-      c.beginPath(); c.arc(sx + 20, sy - 7, 4.8, 0, 7); c.fillStyle = fog ? '#888' : COLOR_HEX[q.color]; c.fill();
+      const lk = this.board.trainKeys(fog ? 'grey' : q.color)[0];
+      drawImg(c, lk, sx, sy - 6, 48, { flip: true, h: 13 });
       const nm = fog ? '?' : placeName(WORLDS[lv.world].names[COLOR_INDEX[q.color]]);
       txt(c, nm, sx, sy + 28, nm.length < 9 ? 10.5 : nm.length < 12 ? 9 : 7.8, '#4a2a14', null);
       if (i === 0) { const cd = Math.ceil(q.t - sim.t); if (cd > 0) { rr(c, sx + 4, sy - 46, 28, 17, 8.5); c.fillStyle = '#e2271d'; c.fill(); txt(c, cd + 's', sx + 18, sy - 33.5, 10.5, '#fff', null); } }
@@ -210,6 +215,18 @@ export class Game {
     drawImg(c, sim.tapsLeft > 0 ? 'lever' : 'lever_off', lv2[0], lv2[1] - 12, 56);
     txt(c, 'x' + sim.tapsLeft, lv2[0], lv2[1] + 38, 20, sim.tapsLeft <= 1 ? '#ff8a7a' : '#ffe9a8', '#1d2a2a', 5);
     this.hud = { pause: pz, lever: [lv2[0], lv2[1]], hidden };
+  }
+  drawOverlay(c, dt) {
+    const v = this.view, sim = this.sim, lv = this.lv, top = v.top + 2, BY = v.Hs - v.bot - 548 * 734 / 2270 + 4;
+    // weather pill
+    if (this.now < this.pillUntil && lv.weather) {
+      const a = Math.min(1, (this.pillUntil - this.now) * 2), y = top + 132;
+      c.globalAlpha = a; rr(c, 14, y, 320, 40, 20); c.fillStyle = 'rgba(22,36,58,.9)'; c.fill(); c.strokeStyle = '#d9a75a'; c.lineWidth = 2; c.stroke();
+      drawImg(c, lv.weather === 'night' ? 'stamp5' : 'w_' + lv.weather, 34, y + 20, 42);
+      txt(c, t('w_' + lv.weather), 62, y + 17, 13, '#9fd2ff', null, 0, 1, 'left');
+      txt(c, t('w_' + lv.weather + '_d'), 62, y + 33, 10.5, '#fff', null, 0, 1, 'left', 800);
+      c.globalAlpha = 1;
+    }
     // combo / slow motion / shield badges above the board
     const by0 = BY - 24;
     if (this.comboMult > 1 && this.streak >= 4) {
