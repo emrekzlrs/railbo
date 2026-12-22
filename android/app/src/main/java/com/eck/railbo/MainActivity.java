@@ -3,6 +3,7 @@ package com.eck.railbo;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
+import android.view.View;
 import androidx.activity.EdgeToEdge;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -16,6 +17,8 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         getWindow().setBackgroundDrawable(new ColorDrawable(Color.rgb(42, 26, 12)));
+        // on phones with an older WebView the camera cut-out strip shows this colour
+        ((View) getBridge().getWebView().getParent()).setBackgroundColor(Color.rgb(42, 26, 12));
         hideBars();
     }
 

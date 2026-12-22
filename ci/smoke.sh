@@ -3,6 +3,7 @@ set -x
 adb wait-for-device
 adb shell settings put global window_animation_scale 0
 adb shell settings put global hide_error_dialogs 1
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r Railbo-test.apk
 sleep 25   # let the freshly booted system settle
 adb logcat -c
